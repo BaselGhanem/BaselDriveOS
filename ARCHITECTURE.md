@@ -3,6 +3,9 @@
 ## Baseline implementation
 The first Android spike uses a single package and explicit host/client roles. The phone binds a local IPv4 interface, creates an Android Keystore RSA identity and a short-lived random enrollment token, and displays address, certificate SHA-256 fingerprint and token. The car connects on TCP 28473, pins that certificate, and sends a fixed-length token-bearing PING over TLS 1.2. The authenticated PONG completes the single diagnostic session. No personal data or remote commands are transmitted. This describes source behavior, not an observed hardware result.
 
+## Current source increment
+Two Gradle product flavors provide separate package IDs and roles. Diagnostics list Android-declared capabilities, not tested capabilities. The one-shot authenticated response can transfer real battery and charging values and, with permission, last-known location. Continuous sync, background reconnection and verified hardware behavior remain separate milestones.
+
 ## Target boundaries
 - **Automotive**: dashboard, approved modes, car diagnostics, safe shortcuts; no vehicle control commands.
 - **Companion**: permission broker, device signals, consent and pairing; sensitive data defaults off.
