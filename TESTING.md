@@ -16,3 +16,7 @@
 
 ## Current evidence
 Only spike source and workflow definition are documented in this baseline. Automated build, emulator and physical results must be logged separately.
+
+
+## 0.1.0-test build evidence (2026-12-08)
+Both APKs locally compiled against API 35, packaged and signature-verified (min API 23), published under downloads/0.1.0-test. The public downloads matched local binaries byte-for-byte. CI runs not observed; no physical-device connectivity or actual data synchronization has been verified yet.
