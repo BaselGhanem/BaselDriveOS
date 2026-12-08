@@ -1,0 +1,18 @@
+# Testing and acceptance
+
+## Build gates
+1. Record revision, workflow run, build variants and APK artifact names. Build from clean checkout and run applicable unit tests and lint.
+2. Verify APK package IDs differ for the two final roles, versions are correct, and signatures validate. Confirm update install with the same signer.
+3. Install in an emulator on supported API levels; check launch, font scaling, Arabic/RTL, rotation and permission denial. Physical device claims require the checks below.
+
+## Physical checklist (both devices, safely parked)
+- Record model/build and tested APK version. Install without replacing original launcher, calling or ZLink.
+- Connect both devices to one Wi-Fi network or hotspot, open both apps, and attempt the local pairing test. Correct code should succeed; wrong, expired and reused codes should fail without revealing secrets.
+- Try connection loss, cancellation, app backgrounding and Wi-Fi changes; compare verified reconnect behavior against the matrix.
+- Confirm Android-declared features against actual Bluetooth, Wi-Fi Direct, speaker, microphone and location behavior. Do not treat “present” as “verified.”
+- When live synchronization exists, compare the shown battery to the phone, unplug/replug, deny location, and disconnect. Check missing and stale states.
+- When media/gallery/mirroring exists, ensure unknown driving state blocks entry, exit and background resume. Verify app cannot interfere with reverse camera, audio or stock controls.
+- Run unsupported-permission and small-screen scenarios. Redact personal data, device IDs, IP and pairing codes in shared reports.
+
+## Current evidence
+Only spike source and workflow definition are documented in this baseline. Automated build, emulator and physical results must be logged separately.
