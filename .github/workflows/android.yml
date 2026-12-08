@@ -1,4 +1,4 @@
-name: Android pairing prototype
+name: Android test builds
 on:
   push:
     branches: [main]
@@ -17,8 +17,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - run: gradle :app:assembleDebug --no-daemon
+      - run: gradle :app:assembleAutomotiveDebug :app:assembleCompanionDebug :app:test :app:lint --no-daemon
+      - run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/automotive/debug/*.apk dist/BaselDriveOS-Automotive.apk
+          cp app/build/outputs/apk/companion/debug/*.apk dist/BaselDriveOS-Companion.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: BaselDriveOS-pairing-test
-          path: app/build/outputs/apk/debug/*.apk
+          name: BaselDriveOS-test-builds
+          path: dist/*.apk
