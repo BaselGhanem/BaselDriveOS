@@ -25,3 +25,9 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 ## 0.2.1-test
 - Address embedded AndroidKeyStore ProviderException by using a per-session software RSA identity with the same pinned TLS and 128-bit pairing token.
 - Built-in update check, download, SHA-256 verification, package/version/signature validation and Android installation confirmation. No installation security bypass; allow installation from the app once where required.
+
+## 0.3.0-test
+- Native automotive dashboard: live clock/date, real phone battery/charging, phone GPS availability, age and speed if provided by a recent location fix.
+- Pinned TLS session now exchanges snapshots every four seconds; reconnects to the same car IP and certificate while the foreground apps and session remain alive. A fresh QR is required after restarting the car app or changing its IP; persistent trusted pairing across restarts is not yet implemented.
+- Navigation shortcut explicitly asks the connected phone to open Google Maps, not the screen's local Maps. Screen mirroring/routing is not implemented. Foreground location updates pause when Companion goes into the background.
+- Both APKs compiled and signed. Real device dashboard/continuous sync validation pending.

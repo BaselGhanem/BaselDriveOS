@@ -2,7 +2,7 @@ plugins { id 'com.android.application' version '8.13.0' }
 android {
  namespace 'com.baselghanem.driveos'
  compileSdk 35
- defaultConfig { applicationId 'com.baselghanem.driveos'; minSdk 23; targetSdk 35; versionCode 4; versionName '0.2.1-test' }
+ defaultConfig { applicationId 'com.baselghanem.driveos'; minSdk 23; targetSdk 35; versionCode 5; versionName '0.3.0-test' }
  buildFeatures { buildConfig true }
  flavorDimensions 'device'
  productFlavors {

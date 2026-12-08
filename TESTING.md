@@ -25,3 +25,5 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 Build: both flavors compiled with Android SDK 35, ECJ, D8 and stable test signing. On parked hardware enable Galaxy A56 hotspot, connect the car, start QR pairing on car, scan with phone, confirm sharing, check battery/location and retry after expiry. Test permission denial and cancellation. These are physical tests still pending.
 
 0.2.1-test: desktop per-session identity generation and TLS initialization passed; both APKs rebuilt/signed. Native camera, hotspot, update permission and installation on actual Android devices require a physical retest.
+
+0.3.0-test: compiled both flavors with SDK 35 and verified APK signing. Real hardware: update both, open car dashboard, tap pairing and generate QR, scan and confirm; observe battery/location update and disconnect/reconnect while apps remain open. Test phone Maps command and permission denial. Do not assume background sync or cross-restart pairing.

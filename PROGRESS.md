@@ -21,3 +21,5 @@ Guided onboarding and QR pairing implemented and locally compiled for both flavo
 
 ### Physical confirmation — 2026-12-08
 Rockchip CC6 (API 28), connected to the Galaxy A56 hotspot: user confirmed secure QR pairing by screenshot showing successful encrypted connection, phone battery and recent permitted location. Continuous sync, persistent trust and reconnect remain pending. No coordinates retained in public documentation.
+
+0.3.0-test: Native dashboard and continuous foreground session implemented and compiled; physical retest required. In-session automatic reconnect to same IP only; persistent pairing and background synchronization remain pending. Local Maps removed in favor of a phone-side launch request.

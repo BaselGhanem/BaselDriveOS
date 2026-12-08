@@ -15,3 +15,6 @@ Install both updated APKs from https://baselghanem.github.io/BaselDriveOS/ while
 
 ## 0.2.1-test
 Compatibility fix for the Rockchip CC6 head unit. Both APKs include a native updater; check from the app or accept the prompt for a newer release. Updates are downloaded and validated in the app before invoking the Android installer. The old QR protocol remains compatible with 0.2.0; update both apps to enable updates on both devices.
+
+## 0.3.0-test
+The automotive app opens a native dashboard. Tap pairing, generate a QR and scan it with Companion. Keep Companion open for continuous battery and GPS snapshots; reconnect is automatic within the running session and same IP. Navigation launches Maps on the connected phone only. No head-unit GPS dependency. Persistent/background connection and map display remain planned.

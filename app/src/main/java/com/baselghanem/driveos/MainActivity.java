@@ -50,6 +50,18 @@ public class MainActivity extends Activity {
     private SurfaceView preview;
     private String pendingCode;
     private AppUpdater updater;
+    private DriveDashboard dashboard;
+    private ScrollView setupView;
+    private volatile boolean active;
+    private volatile boolean linked;
+    private volatile boolean askMaps;
+    private volatile SSLSocket connection;
+    private volatile String rememberedCode;
+    private volatile boolean clientRunning;
+    private volatile Location liveLocation;
+    private LocationManager liveManager;
+    private final android.location.LocationListener liveListener=new android.location.LocationListener(){public void onLocationChanged(Location value){liveLocation=value;}public void onProviderEnabled(String p){}public void onProviderDisabled(String p){}public void onStatusChanged(String p,int s,Bundle b){}};
+
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         LinearLayout layout=new LinearLayout(this);
@@ -58,7 +70,7 @@ public class MainActivity extends Activity {
         layout.setBackgroundColor(0xff0b1117);
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         boolean wide=BuildConfig.IS_CAR && getResources().getConfiguration().screenWidthDp>=480;
-        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true);scroll.addView(layout);setContentView(scroll);
+        ScrollView scroll=new ScrollView(this);setupView=scroll; scroll.setFillViewport(true);scroll.addView(layout);setContentView(scroll);
         LinearLayout left=layout;
         if(wide){layout.setOrientation(LinearLayout.HORIZONTAL);left=new LinearLayout(this);left.setOrientation(LinearLayout.VERTICAL);
           LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMarginEnd(dp(12));layout.addView(left,lp);}
@@ -98,17 +110,24 @@ public class MainActivity extends Activity {
         if(!BuildConfig.IS_CAR){
           Button permission=action("السماح بمشاركة الموقع (اختياري)",false);left.addView(permission);
           permission.setOnClickListener(v->requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},21));
-        }else{
-          Button maps=action("فتح الخرائط",false);left.addView(maps);
-          maps.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0")).setPackage("com.google.android.apps.maps"));}catch(Exception ex){show("خرائط Google غير متاحة على الشاشة");}});
         }
         updater=new AppUpdater(this);
-        Button update=action("فحص التحديثات  •  0.2.1",false);left.addView(update);update.setOnClickListener(v->updater.resumeInstall());
+        Button update=action("فحص التحديثات  •  0.3.0",false);left.addView(update);update.setOnClickListener(v->updater.resumeInstall());
         updater.check(false);
         host.setOnClickListener(v->{host.setEnabled(false); new Thread(this::serve).start();});
         connect.setOnClickListener(v->{if(checkSelfPermission(android.Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.CAMERA},22);else startScanner();});
-        stop.setOnClickListener(v->{finish();});
+        stop.setOnClickListener(v->{disconnect();finish();});
+        if(BuildConfig.IS_CAR){
+          dashboard=new DriveDashboard(this,()->showSetup(),()->updater.resumeInstall(),()->{if(linked){askMaps=true;Toast.makeText(this,"سيتم فتح الخرائط على الهاتف",Toast.LENGTH_SHORT).show();}else Toast.makeText(this,"اربط الهاتف اولا",Toast.LENGTH_SHORT).show();},()->disconnect());
+          setContentView(dashboard.view());dashboard.offline("بانتظار الاقتران");
+        }
+
     }
+    private void showSetup(){if(BuildConfig.IS_CAR){setContentView(setupView);}}
+    private void showDash(){if(dashboard!=null){if(dashboard.view().getParent()==null)setContentView(dashboard.view());}}
+    private void receive(JSONObject d){linked=true;runOnUiThread(()->{if(!closed&&dashboard!=null){dashboard.data(d);showDash();}});}
+    private void disconnected(){linked=false;runOnUiThread(()->{if(!closed&&dashboard!=null)dashboard.offline("بانتظار الاتصال");});}
+    private void disconnect(){rememberedCode=null;linked=false;askMaps=false;try{if(connection!=null)connection.close();}catch(Exception ignored){}try{if(listener!=null)listener.close();}catch(Exception ignored){}disconnected();show("تم قطع الاتصال");}
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private GradientDrawable shape(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
     private TextView label(String value,int size,int color){TextView t=new TextView(this);t.setText(value);t.setTextSize(TypedValue.COMPLEX_UNIT_SP,size);t.setTextColor(color);t.setPadding(0,dp(5),0,dp(6));if(size>=19)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
@@ -143,25 +162,30 @@ public class MainActivity extends Activity {
         if(closed){listener.close();return;}
         String code=address+":"+pin(identity.certificate)+":"+token;
         showQr(code);show("امسح الرمز من هاتفك خلال دقيقتين");
-        try(SSLSocket s=(SSLSocket)listener.accept()){
-          s.setSoTimeout(7000);s.startHandshake();
-          DataInputStream in=new DataInputStream(s.getInputStream());
-          DataOutputStream out=new DataOutputStream(s.getOutputStream());
-          byte[] expected=("PING:"+token).getBytes("UTF-8");
-          byte[] actual=new byte[expected.length];in.readFully(actual);
-          if(!MessageDigest.isEqual(expected,actual))throw new SecurityException("Invalid pairing");
-          out.writeUTF("OK");out.flush();
-          JSONObject data=new JSONObject(in.readUTF());
-          if(!"PONG".equals(data.optString("type")))throw new IOException("Invalid response");
-          String battery=data.optInt("battery",-1)<0?"غير متاح":data.optInt("battery")+"%";
-          String location=data.has("lat")?String.format(Locale.US,"%.4f, %.4f • %d ثانية",data.optDouble("lat"),data.optDouble("lon"),data.optLong("ageSeconds")):"غير متاح / غير مصرح";
-          show("✓ تم الاتصال المشفر\nبطارية الهاتف: "+battery+"\nموقع الهاتف: "+location);
-          out.writeUTF("DONE");out.flush();
+        boolean paired=false;
+        long expire=android.os.SystemClock.elapsedRealtime()+120000;
+        while(!closed&&!listener.isClosed()&&(paired||android.os.SystemClock.elapsedRealtime()<expire)){
+          listener.setSoTimeout(paired?15000:Math.max(1000,(int)(expire-android.os.SystemClock.elapsedRealtime())));
+          try(SSLSocket s=(SSLSocket)listener.accept()){
+            connection=s;s.setSoTimeout(10000);s.startHandshake();
+            DataInputStream in=new DataInputStream(s.getInputStream());DataOutputStream out=new DataOutputStream(s.getOutputStream());
+            byte[] expected=("PING:"+token).getBytes("UTF-8"), actual=new byte[expected.length];in.readFully(actual);
+            if(!MessageDigest.isEqual(expected,actual))throw new SecurityException("Invalid pairing");
+            out.writeUTF("OK");out.flush();
+            while(!closed&&!s.isClosed()){
+              JSONObject data=new JSONObject(in.readUTF());if(!"PONG".equals(data.optString("type")))throw new IOException("Invalid response");
+              paired=true;receive(data);show("✓ تم الاتصال المشفر");
+              runOnUiThread(()->{qr.setImageDrawable(null);qr.setVisibility(View.GONE);});
+              String command=askMaps?"MAPS":"DONE";askMaps=false;out.writeUTF(command);out.flush();
+            }
+          }catch(java.net.SocketTimeoutException e){if(!paired)break;}catch(Exception e){if(!paired&&android.os.SystemClock.elapsedRealtime()>=expire)break;}
+          finally{connection=null;disconnected();}
         }
       }catch(Exception e){show("تعذر تجهيز الاقتران: "+e.getClass().getSimpleName()+" - "+(e.getMessage()==null?"":e.getMessage()));}
       finally{try{if(listener!=null)listener.close();}catch(Exception ignored){};runOnUiThread(()->{if(!closed){host.setEnabled(true);connect.setEnabled(true);qr.setImageDrawable(null);qr.setVisibility(View.GONE);}});}
     }
     private void probe(String code){
+      if(clientRunning){rememberedCode=code;return;}clientRunning=true;
       try{
         String[] p=code.split(":");
         if(p.length!=3||!p[0].matches("[0-9.]{7,15}")||!p[1].matches("[0-9a-f]{64}")||!p[2].matches("[0-9a-f]{32}"))throw new IOException("Invalid code");
@@ -174,17 +198,24 @@ public class MainActivity extends Activity {
             try{if(c.length<1||!pin(c[0]).equals(p[1]))throw new SecurityException();}catch(Exception e){throw new java.security.cert.CertificateException("Pairing certificate mismatch",e);}
           }
         }},new SecureRandom());
-        try(SSLSocket s=(SSLSocket)ctx.getSocketFactory().createSocket()){
-          s.setEnabledProtocols(new String[]{"TLSv1.2"});s.connect(new InetSocketAddress(address,PORT),7000);s.setSoTimeout(7000);s.startHandshake();
-          DataOutputStream out=new DataOutputStream(s.getOutputStream());out.write(("PING:"+p[2]).getBytes("UTF-8"));out.flush();
-          DataInputStream in=new DataInputStream(s.getInputStream());
-          if(!"OK".equals(in.readUTF()))throw new SecurityException("Not authenticated");
-          out.writeUTF(snapshot().toString());out.flush();
-          if(!"DONE".equals(in.readUTF()))throw new IOException("No acknowledgement");
-          show("✓ تم الاتصال المشفر ومشاركة بيانات الهاتف مع السيارة");
+        rememberedCode=code;
+        while(!closed&&active&&code.equals(rememberedCode)){
+          try(SSLSocket s=(SSLSocket)ctx.getSocketFactory().createSocket()){
+            connection=s;s.setEnabledProtocols(new String[]{"TLSv1.2"});s.connect(new InetSocketAddress(address,PORT),7000);s.setSoTimeout(10000);s.startHandshake();
+            DataOutputStream out=new DataOutputStream(s.getOutputStream());out.write(("PING:"+p[2]).getBytes("UTF-8"));out.flush();
+            DataInputStream in=new DataInputStream(s.getInputStream());if(!"OK".equals(in.readUTF()))throw new SecurityException("Not authenticated");
+            while(!closed&&active&&code.equals(rememberedCode)){
+              out.writeUTF(snapshot().toString());out.flush();String ack=in.readUTF();
+              if(!"DONE".equals(ack)&&!"MAPS".equals(ack))throw new IOException("No acknowledgement");
+              show("✓ اتصال مباشر • يتم تحديث بيانات الهاتف");runOnUiThread(()->connect.setEnabled(true));
+              if("MAPS".equals(ack))runOnUiThread(()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0")).setPackage("com.google.android.apps.maps"));}catch(Exception e){show("خرائط Google غير متاحة على الهاتف");}});
+              Thread.sleep(4000);
+            }
+          }catch(Exception e){show("انقطع الاتصال • جار اعادة المحاولة");runOnUiThread(()->connect.setEnabled(true));if(active&&code.equals(rememberedCode))Thread.sleep(3000);}
+          finally{connection=null;}
         }
-      }catch(Exception e){show("تعذر الاتصال: "+e.getClass().getSimpleName()+" - تحقق من الشبكة والرمز");}
-      finally{runOnUiThread(()->{if(!closed){host.setEnabled(true);connect.setEnabled(true);qr.setImageDrawable(null);qr.setVisibility(View.GONE);}});}
+      }catch(Exception e){rememberedCode=null;show("تعذر الاتصال: "+e.getClass().getSimpleName()+" - تحقق من الشبكة والرمز");}
+      finally{clientRunning=false;runOnUiThread(()->{if(!closed){host.setEnabled(true);connect.setEnabled(true);qr.setImageDrawable(null);qr.setVisibility(View.GONE);if(active&&!scanning&&rememberedCode!=null){final String next=rememberedCode;new Thread(()->probe(next)).start();}}});}
     }
     private void showQr(String code)throws Exception{
       BitMatrix matrix=new MultiFormatWriter().encode(code,BarcodeFormat.QR_CODE,420,420);
@@ -192,7 +223,7 @@ public class MainActivity extends Activity {
       Bitmap bitmap=Bitmap.createBitmap(pixels,420,420,Bitmap.Config.ARGB_8888);
       runOnUiThread(()->{if(!closed){qr.setImageBitmap(bitmap);qr.setVisibility(View.VISIBLE);}});
     }
-    private void startScanner(){scanning=true;connect.setEnabled(false);scanPanel.setVisibility(View.VISIBLE);show("وجه كاميرا الهاتف نحو رمز QR على شاشة السيارة");if(preview.getHolder().getSurface().isValid())openCamera(preview.getHolder());}
+    private void startScanner(){rememberedCode=null;try{if(connection!=null)connection.close();}catch(Exception ignored){}scanning=true;connect.setEnabled(false);scanPanel.setVisibility(View.VISIBLE);show("وجه كاميرا الهاتف نحو رمز QR على شاشة السيارة");if(preview.getHolder().getSurface().isValid())openCamera(preview.getHolder());}
     private void openCamera(SurfaceHolder holder){
       if(camera!=null||!scanning)return;
       try{camera=Camera.open();Camera.Parameters params=camera.getParameters();if(params.getSupportedFocusModes()!=null&&params.getSupportedFocusModes().contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE))params.setFocusMode(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE);params.setPreviewFormat(android.graphics.ImageFormat.NV21);camera.setParameters(params);camera.setDisplayOrientation(90);camera.setPreviewDisplay(holder);camera.setPreviewCallback((bytes,cam)->{
@@ -209,8 +240,11 @@ public class MainActivity extends Activity {
       });camera.startPreview();}catch(Exception e){releaseCamera();scanning=false;connect.setEnabled(true);scanPanel.setVisibility(View.GONE);show("تعذر فتح كاميرا الهاتف");}
     }
     private void releaseCamera(){if(camera!=null){try{camera.setPreviewCallback(null);camera.stopPreview();camera.release();}catch(Exception ignored){}camera=null;}}
-    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==22){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)startScanner();else show("يلزم السماح بالكاميرا لمسح رمز السيارة");}}
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==21){startLocation();}if(request==22){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)startScanner();else show("يلزم السماح بالكاميرا لمسح رمز السيارة");}}
+    @Override protected void onResume(){super.onResume();active=true;startLocation();if(!BuildConfig.IS_CAR&&rememberedCode!=null&&!clientRunning){final String code=rememberedCode;new Thread(()->probe(code)).start();}}
     @Override protected void onPause(){super.onPause();releaseCamera();if(scanning){scanning=false;scanPanel.setVisibility(View.GONE);connect.setEnabled(true);}}
+    @Override protected void onStop(){super.onStop();if(liveManager!=null){liveManager.removeUpdates(liveListener);liveManager=null;}if(!BuildConfig.IS_CAR){active=false;try{if(connection!=null)connection.close();}catch(Exception ignored){}}}
+    private void startLocation(){if(BuildConfig.IS_CAR||liveManager!=null||checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return;try{liveManager=(LocationManager)getSystemService(LOCATION_SERVICE);liveManager.requestLocationUpdates(LocationManager.GPS_PROVIDER,3000,0,liveListener);}catch(Exception ignored){liveManager=null;}}
     private JSONObject snapshot()throws Exception{
         JSONObject data=new JSONObject();data.put("type","PONG");
         Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -219,13 +253,13 @@ public class MainActivity extends Activity {
           data.put("charging",battery.getIntExtra(BatteryManager.EXTRA_PLUGGED,0)!=0);}
         if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED ||
            checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){
-          try{LocationManager lm=(LocationManager)getSystemService(LOCATION_SERVICE);Location best=null;
+          try{LocationManager lm=(LocationManager)getSystemService(LOCATION_SERVICE);Location best=liveLocation;
             for(String provider:lm.getProviders(true)){Location l=lm.getLastKnownLocation(provider);if(l!=null&&(best==null||l.getElapsedRealtimeNanos()>best.getElapsedRealtimeNanos()))best=l;}
             if(best!=null){long age=(android.os.SystemClock.elapsedRealtimeNanos()-best.getElapsedRealtimeNanos())/1000000000L;
-              if(age>=0&&age<=120){data.put("lat",best.getLatitude());data.put("lon",best.getLongitude());data.put("ageSeconds",age);}}
+              if(age>=0&&age<=120){data.put("lat",best.getLatitude());data.put("lon",best.getLongitude());data.put("ageSeconds",age);if(age<=15&&best.hasSpeed())data.put("speedKmh",best.getSpeed()*3.6);}}
           }catch(SecurityException ignored){}
         }
         return data;
     }
-    @Override protected void onDestroy(){closed=true;releaseCamera();try{if(listener!=null)listener.close();}catch(Exception ignored){}super.onDestroy();}
+    @Override protected void onDestroy(){closed=true;disconnect();if(dashboard!=null)dashboard.close();releaseCamera();try{if(listener!=null)listener.close();}catch(Exception ignored){}super.onDestroy();}
 }
