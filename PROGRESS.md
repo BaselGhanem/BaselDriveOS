@@ -9,3 +9,7 @@ Track the implementation and verification separately. A repository commit proves
 - No physical head-unit or Samsung Galaxy A56 result is recorded in this baseline. No production-readiness or overall completion percentage is claimed.
 
 See [feature matrix](FEATURE_MATRIX.md) and [test plan](TESTING.md). Update this file with exact build/run links, installed version and device results as evidence arrives.
+
+
+## 0.1.0-test build evidence (2026-12-08)
+Both APKs locally compiled against API 35, packaged and signature-verified (min API 23), published under downloads/0.1.0-test. The public downloads matched local binaries byte-for-byte. CI runs not observed; no physical-device connectivity or actual data synchronization has been verified yet.
