@@ -18,3 +18,6 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 Guided onboarding and QR pairing implemented and locally compiled for both flavors. Physical QR scan, hotspot routing and snapshot receipt pending. Main download link is the official BaselDriveOS GitHub Pages root. The dashboard and other planned features are not completed.
 
 0.2.1-test: first real device reported ProviderException on QR generation; compatibility path implemented with ephemeral certificate, and built-in updater implemented. Both APKs compiled and signed, physical retest pending.
+
+### Physical confirmation — 2026-12-08
+Rockchip CC6 (API 28), connected to the Galaxy A56 hotspot: user confirmed secure QR pairing by screenshot showing successful encrypted connection, phone battery and recent permitted location. Continuous sync, persistent trust and reconnect remain pending. No coordinates retained in public documentation.
