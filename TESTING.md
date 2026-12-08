@@ -20,3 +20,6 @@ Only spike source and workflow definition are documented in this baseline. Autom
 
 ## 0.1.0-test build evidence (2026-12-08)
 Both APKs locally compiled against API 35, packaged and signature-verified (min API 23), published under downloads/0.1.0-test. The public downloads matched local binaries byte-for-byte. CI runs not observed; no physical-device connectivity or actual data synchronization has been verified yet.
+
+### QR test release
+Build: both flavors compiled with Android SDK 35, ECJ, D8 and stable test signing. On parked hardware enable Galaxy A56 hotspot, connect the car, start QR pairing on car, scan with phone, confirm sharing, check battery/location and retry after expiry. Test permission denial and cancellation. These are physical tests still pending.

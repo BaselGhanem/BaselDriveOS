@@ -9,3 +9,6 @@ Install the corresponding app on each device, use the same Wi-Fi network or hots
 The temporary session expires after two minutes and does not implement persistent pairing or automatic reconnect yet. Wi-Fi Direct, Bluetooth, live navigation, media, calls, gallery and the luxury dashboard remain roadmap items; never presented as complete.
 
 [Roadmap](ROADMAP.md) · [Progress](PROGRESS.md) · [Feature matrix](FEATURE_MATRIX.md) · [Installation](INSTALLATION.md) · [Security](SECURITY.md) · [Diagnostics](DIAGNOSTICS.md)
+
+## 0.2.0-test — guided QR setup
+Install both updated APKs from https://baselghanem.github.io/BaselDriveOS/ while parked. Enable the phone hotspot; connect the car screen to it. Open the automotive app and tap عرض رمز QR. Open Companion, tap مسح رمز السيارة, allow camera access and point the phone camera at the screen. Confirm the data sharing dialog. The QR contains a short-lived 128-bit token and pinned TLS certificate fingerprint; the car receives one authenticated battery/location snapshot. Location is optional. No physical camera or hotspot test yet; automatic reconnect and continuous sync remain pending.

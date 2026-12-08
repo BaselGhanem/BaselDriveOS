@@ -10,4 +10,4 @@
 
 
 ## Actual vehicle network topology
-Basel confirmed the head unit connects to the internet exclusively through the Galaxy A56's mobile hotspot, not a separate Wi-Fi router. Make this the primary pairing/discovery topology; route to the hotspot gateway or discover the phone's tethering interface rather than assuming the first private IPv4 address is correct. Verify phone-to-head-unit reachability on the real hardware. Keep local communication independent from cellular internet availability. Short APK landing page: https://baselghanem.github.io/Iptv/d/ (update links with each verified release).
+Basel confirmed the head unit connects to the internet exclusively through the Galaxy A56's mobile hotspot, not a separate Wi-Fi router. Make this the primary pairing/discovery topology; route to the hotspot gateway or discover the phone's tethering interface rather than assuming the first private IPv4 address is correct. Verify phone-to-head-unit reachability on the real hardware. Keep local communication independent from cellular internet availability. Short APK landing page: https://baselghanem.github.io/BaselDriveOS/ (update links with each verified release).

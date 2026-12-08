@@ -9,6 +9,17 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
+import android.graphics.Bitmap;
+import android.hardware.Camera;
+import android.view.SurfaceView;
+import android.view.SurfaceHolder;
+import com.google.zxing.*;
+import com.google.zxing.common.*;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.LinkProperties;
+import android.net.LinkAddress;
 import android.view.View;
 import android.content.*;
 import android.content.pm.PackageManager;
@@ -31,6 +42,13 @@ public class MainActivity extends Activity {
     private TextView status;
     private EditText pair;
     private Button host, connect;
+    private ImageView qr;
+    private LinearLayout scanPanel;
+    private Camera camera;
+    private volatile boolean scanning;
+    private volatile boolean working;
+    private SurfaceView preview;
+    private String pendingCode;
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         LinearLayout layout=new LinearLayout(this);
@@ -38,40 +56,53 @@ public class MainActivity extends Activity {
         layout.setPadding(dp(24),dp(20),dp(24),dp(20));
         layout.setBackgroundColor(0xff0b1117);
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        boolean wide=BuildConfig.IS_CAR && getResources().getConfiguration().screenWidthDp>=480;
         ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true);scroll.addView(layout);setContentView(scroll);
-        TextView label=label("BASEL  /  DRIVE OS",14,0xff65d9d1);label.setLetterSpacing(.13f);layout.addView(label);
-        layout.addView(label(BuildConfig.IS_CAR?"اربط سيارتك":"اربط هاتفك",32,0xfff2f6fa));
-        layout.addView(label("Designed by Basel Ghanem",14,0xff9baeb9));
+        LinearLayout left=layout;
+        if(wide){layout.setOrientation(LinearLayout.HORIZONTAL);left=new LinearLayout(this);left.setOrientation(LinearLayout.VERTICAL);
+          LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMarginEnd(dp(12));layout.addView(left,lp);}
+
+        TextView label=label("BASEL  /  DRIVE OS",14,0xff65d9d1);label.setLetterSpacing(.13f);left.addView(label);
+        left.addView(label(BuildConfig.IS_CAR?"اربط سيارتك":"اربط هاتفك",32,0xfff2f6fa));
+        left.addView(label("Designed by Basel Ghanem",14,0xff9baeb9));
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(18),dp(16),dp(18),dp(16));card.setBackground(shape(0xff17232c,20));
-        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(18);cp.bottomMargin=dp(12);layout.addView(card,cp);
-        card.addView(label("01  /  الاتصال بالشبكة",19,0xff73ddd4));
-        card.addView(label(BuildConfig.IS_CAR?"شبك الشاشة على نقطة اتصال هاتفك (Hotspot). خلي السيارة متوقفة.":"شغل نقطة الاتصال (Hotspot) على هاتفك، ووصل شاشة السيارة عليها.",17,0xffd8e5ed));
+        LinearLayout.LayoutParams cp=wide?new LinearLayout.LayoutParams(0,-2,1.1f):new LinearLayout.LayoutParams(-1,-2);cp.topMargin=wide?0:dp(18);cp.bottomMargin=dp(12);layout.addView(card,cp);
+        (wide?left:card).addView(label("01  /  الاتصال بالشبكة",19,0xff73ddd4));
+        (wide?left:card).addView(label(BuildConfig.IS_CAR?"شبك الشاشة على نقطة اتصال هاتفك (Hotspot). خلي السيارة متوقفة.":"شغل نقطة الاتصال (Hotspot) على هاتفك، ووصل شاشة السيارة عليها.",17,0xffd8e5ed));
         card.addView(label("02  /  الاقتران الامن",19,0xff73ddd4));
-        card.addView(label(BuildConfig.IS_CAR?"افتح تطبيق Companion على هاتفك واضغط انشاء رمز. اكتب الرمز الكامل هنا خلال دقيقتين، ثم اضغط اتصال.":"افتح التطبيق على شاشة السيارة، ثم اضغط الزر التالي. انقل الرمز الكامل الى شاشة السيارة خلال دقيقتين.",17,0xffd8e5ed));
-        status=label("بانتظار بدء الاقتران",17,0xffeffaf9);status.setTextIsSelectable(true);status.setPadding(dp(12),dp(12),dp(12),dp(12));status.setBackground(shape(0xff22343d,12));card.addView(status);
-        host=action("انشاء رمز الاقتران",true);card.addView(host);
-        pair=new EditText(this);pair.setSingleLine(false);pair.setTextColor(0xfff2f6fa);pair.setHintTextColor(0xff9baeb9);pair.setHint("الرمز الكامل من الهاتف");pair.setPadding(dp(12),dp(12),dp(12),dp(12));pair.setBackground(shape(0xff101a22,12));card.addView(pair);
-        connect=action("اتصال آمن بالهاتف",true);card.addView(connect);
-        card.addView(label("03  /  نتيجة الاتصال",19,0xff73ddd4));
-        card.addView(label("عند نجاح الاختبار تظهر بطارية الهاتف والموقع اذا سمحت بمشاركته.",16,0xffb9cbd5));
-        Button stop=action("انهاء الجلسة",false);layout.addView(stop);
-        host.setVisibility(BuildConfig.IS_CAR ? View.GONE : View.VISIBLE);
-        pair.setVisibility(BuildConfig.IS_CAR ? View.VISIBLE : View.GONE);
-        connect.setVisibility(BuildConfig.IS_CAR ? View.VISIBLE : View.GONE);
+        card.addView(label(BuildConfig.IS_CAR?"اضغط عرض رمز QR، ثم افتح Companion على هاتفك وامسح الرمز بكاميرا الهاتف.":"على شاشة السيارة اضغط عرض رمز QR، ثم اضغط مسح الرمز هنا ووجه الكاميرا نحو الشاشة.",17,0xffd8e5ed));
+        host=action("عرض رمز QR",true);card.addView(host);
+        qr=new ImageView(this);qr.setAdjustViewBounds(true);qr.setVisibility(View.GONE);
+        LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(dp(wide?160:210),dp(wide?160:210));qp.gravity=android.view.Gravity.CENTER_HORIZONTAL;card.addView(qr,qp);
+        connect=action("مسح رمز السيارة",true);card.addView(connect);
+        scanPanel=new LinearLayout(this);scanPanel.setOrientation(LinearLayout.VERTICAL);scanPanel.setVisibility(View.GONE);card.addView(scanPanel);
+        preview=new SurfaceView(this);scanPanel.addView(preview,new LinearLayout.LayoutParams(-1,dp(240)));
+        preview.getHolder().addCallback(new SurfaceHolder.Callback(){
+          public void surfaceCreated(SurfaceHolder h){if(scanning)openCamera(h);}
+          public void surfaceChanged(SurfaceHolder h,int f,int w,int t){}
+          public void surfaceDestroyed(SurfaceHolder h){releaseCamera();}
+        });
+        pair=new EditText(this);pair.setVisibility(View.GONE);
+        status=label("بانتظار بدء الاقتران",17,0xffeffaf9);status.setTextIsSelectable(false);status.setPadding(dp(12),dp(12),dp(12),dp(12));status.setBackground(shape(0xff22343d,12));card.addView(status);
+        (wide?left:card).addView(label("03  /  نتيجة الاتصال",19,0xff73ddd4));
+        (wide?left:card).addView(label("عند نجاح الاختبار تظهر بطارية الهاتف والموقع اذا سمحت بمشاركته.",16,0xffb9cbd5));
+        Button stop=action("انهاء الجلسة",false);left.addView(stop);
+        host.setVisibility(BuildConfig.IS_CAR ? View.VISIBLE : View.GONE);
+        connect.setVisibility(BuildConfig.IS_CAR ? View.GONE : View.VISIBLE);
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        Button diagnostics=action("تشخيص الجهاز",false);layout.addView(diagnostics);
+        Button diagnostics=action("تشخيص الجهاز",false);left.addView(diagnostics);
         diagnostics.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("تشخيص الجهاز")
           .setMessage(Diagnostics.report(this)).setPositiveButton("اغلاق",null)
           .setNeutralButton("مشاركة التقرير",(d,w)->startActivity(Diagnostics.shareIntent(this))).show());
         if(!BuildConfig.IS_CAR){
-          Button permission=action("السماح بمشاركة الموقع (اختياري)",false);layout.addView(permission);
+          Button permission=action("السماح بمشاركة الموقع (اختياري)",false);left.addView(permission);
           permission.setOnClickListener(v->requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},21));
         }else{
-          Button maps=action("فتح الخرائط",false);layout.addView(maps);
+          Button maps=action("فتح الخرائط",false);left.addView(maps);
           maps.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0")).setPackage("com.google.android.apps.maps"));}catch(Exception ex){show("خرائط Google غير متاحة على الشاشة");}});
         }
-        host.setOnClickListener(v->{host.setEnabled(false); connect.setEnabled(false); new Thread(this::serve).start();});
-        connect.setOnClickListener(v->{String code=pair.getText().toString().trim(); host.setEnabled(false); connect.setEnabled(false); new Thread(()->probe(code)).start();});
+        host.setOnClickListener(v->{host.setEnabled(false); new Thread(this::serve).start();});
+        connect.setOnClickListener(v->{if(checkSelfPermission(android.Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.CAMERA},22);else startScanner();});
         stop.setOnClickListener(v->{finish();});
     }
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
@@ -81,7 +112,14 @@ public class MainActivity extends Activity {
     private void show(String s){runOnUiThread(()->{if(!closed) status.setText(s);});}
     private static String hex(byte[] b){StringBuilder s=new StringBuilder(); for(byte x:b)s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
     private static String pin(X509Certificate c)throws Exception{return hex(MessageDigest.getInstance("SHA-256").digest(c.getEncoded()));}
-    private static String ip()throws Exception{
+    private String ip()throws Exception{
+        ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+        if(cm!=null)for(Network net:cm.getAllNetworks()){
+          NetworkCapabilities cap=cm.getNetworkCapabilities(net);
+          LinkProperties lp=cm.getLinkProperties(net);
+          if(cap!=null&&lp!=null&&cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+            for(LinkAddress a:lp.getLinkAddresses())if(a.getAddress() instanceof Inet4Address&&a.getAddress().isSiteLocalAddress())return a.getAddress().getHostAddress();
+        }
         for(NetworkInterface n:Collections.list(NetworkInterface.getNetworkInterfaces()))
           if(n.isUp()&&!n.isLoopback())for(InetAddress a:Collections.list(n.getInetAddresses()))
             if(a instanceof Inet4Address && a.isSiteLocalAddress()) return a.getHostAddress();
@@ -106,7 +144,7 @@ public class MainActivity extends Activity {
         listener.setEnabledProtocols(new String[]{"TLSv1.2"});listener.setSoTimeout(120000);
         if(closed){listener.close();return;}
         String code=address+":"+pin((X509Certificate)ks.getCertificate(alias))+":"+token;
-        show("رمز الاقتران (صالح لدقيقتين):\n"+code);
+        showQr(code);show("امسح الرمز من هاتفك خلال دقيقتين");
         try(SSLSocket s=(SSLSocket)listener.accept()){
           s.setSoTimeout(7000);s.startHandshake();
           DataInputStream in=new DataInputStream(s.getInputStream());
@@ -114,10 +152,16 @@ public class MainActivity extends Activity {
           byte[] expected=("PING:"+token).getBytes("UTF-8");
           byte[] actual=new byte[expected.length];in.readFully(actual);
           if(!MessageDigest.isEqual(expected,actual))throw new SecurityException("Invalid pairing");
-          out.writeUTF(snapshot().toString());out.flush();show("✓ تم الاتصال المشفر والتحقق من رمز الاقتران");
+          out.writeUTF("OK");out.flush();
+          JSONObject data=new JSONObject(in.readUTF());
+          if(!"PONG".equals(data.optString("type")))throw new IOException("Invalid response");
+          String battery=data.optInt("battery",-1)<0?"غير متاح":data.optInt("battery")+"%";
+          String location=data.has("lat")?String.format(Locale.US,"%.4f, %.4f • %d ثانية",data.optDouble("lat"),data.optDouble("lon"),data.optLong("ageSeconds")):"غير متاح / غير مصرح";
+          show("✓ تم الاتصال المشفر\nبطارية الهاتف: "+battery+"\nموقع الهاتف: "+location);
+          out.writeUTF("DONE");out.flush();
         }
       }catch(Exception e){show("تعذر الاختبار: "+e.getClass().getSimpleName());}
-      finally{try{if(listener!=null)listener.close();}catch(Exception ignored){};runOnUiThread(()->{if(!closed){host.setEnabled(true);connect.setEnabled(true);}});}
+      finally{try{if(listener!=null)listener.close();}catch(Exception ignored){};runOnUiThread(()->{if(!closed){host.setEnabled(true);connect.setEnabled(true);qr.setImageDrawable(null);qr.setVisibility(View.GONE);}});}
     }
     private void probe(String code){
       try{
@@ -135,15 +179,40 @@ public class MainActivity extends Activity {
         try(SSLSocket s=(SSLSocket)ctx.getSocketFactory().createSocket()){
           s.setEnabledProtocols(new String[]{"TLSv1.2"});s.connect(new InetSocketAddress(address,PORT),7000);s.setSoTimeout(7000);s.startHandshake();
           DataOutputStream out=new DataOutputStream(s.getOutputStream());out.write(("PING:"+p[2]).getBytes("UTF-8"));out.flush();
-          JSONObject data=new JSONObject(new DataInputStream(s.getInputStream()).readUTF());
-          if(!"PONG".equals(data.optString("type")))throw new IOException("Invalid response");
-          String battery=data.optInt("battery",-1)<0?"غير متاح":data.optInt("battery")+"%";
-          String location=data.has("lat")?String.format(Locale.US,"%.4f, %.4f • عمر القراءة %d ثانية",data.optDouble("lat"),data.optDouble("lon"),data.optLong("ageSeconds")):"غير متاح / غير مصرح";
-          show("✓ الاتصال المحلي المشفر نجح\nبطارية الهاتف: "+battery+"\nموقع الهاتف: "+location);
+          DataInputStream in=new DataInputStream(s.getInputStream());
+          if(!"OK".equals(in.readUTF()))throw new SecurityException("Not authenticated");
+          out.writeUTF(snapshot().toString());out.flush();
+          if(!"DONE".equals(in.readUTF()))throw new IOException("No acknowledgement");
+          show("✓ تم الاتصال المشفر ومشاركة بيانات الهاتف مع السيارة");
         }
       }catch(Exception e){show("تعذر الاتصال: "+e.getClass().getSimpleName()+" - تحقق من الشبكة والرمز");}
-      finally{runOnUiThread(()->{if(!closed){host.setEnabled(true);connect.setEnabled(true);}});}
+      finally{runOnUiThread(()->{if(!closed){host.setEnabled(true);connect.setEnabled(true);qr.setImageDrawable(null);qr.setVisibility(View.GONE);}});}
     }
+    private void showQr(String code)throws Exception{
+      BitMatrix matrix=new MultiFormatWriter().encode(code,BarcodeFormat.QR_CODE,420,420);
+      int[] pixels=new int[420*420];for(int y=0;y<420;y++)for(int x=0;x<420;x++)pixels[y*420+x]=matrix.get(x,y)?0xff000000:0xffffffff;
+      Bitmap bitmap=Bitmap.createBitmap(pixels,420,420,Bitmap.Config.ARGB_8888);
+      runOnUiThread(()->{if(!closed){qr.setImageBitmap(bitmap);qr.setVisibility(View.VISIBLE);}});
+    }
+    private void startScanner(){scanning=true;connect.setEnabled(false);scanPanel.setVisibility(View.VISIBLE);show("وجه كاميرا الهاتف نحو رمز QR على شاشة السيارة");if(preview.getHolder().getSurface().isValid())openCamera(preview.getHolder());}
+    private void openCamera(SurfaceHolder holder){
+      if(camera!=null||!scanning)return;
+      try{camera=Camera.open();Camera.Parameters params=camera.getParameters();if(params.getSupportedFocusModes()!=null&&params.getSupportedFocusModes().contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE))params.setFocusMode(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE);params.setPreviewFormat(android.graphics.ImageFormat.NV21);camera.setParameters(params);camera.setDisplayOrientation(90);camera.setPreviewDisplay(holder);camera.setPreviewCallback((bytes,cam)->{
+        if(!scanning||working)return;
+        Camera.Size size=cam.getParameters().getPreviewSize();
+        try{PlanarYUVLuminanceSource source=new PlanarYUVLuminanceSource(bytes,size.width,size.height,0,0,size.width,size.height,false);
+          String code=new com.google.zxing.qrcode.QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(source))).getText();
+          if(!code.matches("[0-9.]{7,15}:[0-9a-f]{64}:[0-9a-f]{32}"))return;
+          working=true;scanning=false;runOnUiThread(()->{releaseCamera();scanPanel.setVisibility(View.GONE);
+            new android.app.AlertDialog.Builder(this).setTitle("ربط السيارة").setMessage("هل تسمح بمشاركة بطارية الهاتف والموقع المصرح به مع السيارة التي مسحت رمزها؟")
+              .setPositiveButton("اتصال",(d,w)->{working=false;new Thread(()->probe(code)).start();})
+              .setNegativeButton("الغاء",(d,w)->{working=false;connect.setEnabled(true);show("تم الغاء الاقتران");}).setCancelable(false).show();});
+        }catch(ReaderException ignored){}
+      });camera.startPreview();}catch(Exception e){releaseCamera();scanning=false;connect.setEnabled(true);scanPanel.setVisibility(View.GONE);show("تعذر فتح كاميرا الهاتف");}
+    }
+    private void releaseCamera(){if(camera!=null){try{camera.setPreviewCallback(null);camera.stopPreview();camera.release();}catch(Exception ignored){}camera=null;}}
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==22){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)startScanner();else show("يلزم السماح بالكاميرا لمسح رمز السيارة");}}
+    @Override protected void onPause(){super.onPause();releaseCamera();if(scanning){scanning=false;scanPanel.setVisibility(View.GONE);connect.setEnabled(true);}}
     private JSONObject snapshot()throws Exception{
         JSONObject data=new JSONObject();data.put("type","PONG");
         Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -160,5 +229,5 @@ public class MainActivity extends Activity {
         }
         return data;
     }
-    @Override protected void onDestroy(){closed=true;try{if(listener!=null)listener.close();}catch(Exception ignored){}super.onDestroy();}
+    @Override protected void onDestroy(){closed=true;releaseCamera();try{if(listener!=null)listener.close();}catch(Exception ignored){}super.onDestroy();}
 }

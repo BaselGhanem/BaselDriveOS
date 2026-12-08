@@ -13,3 +13,6 @@ See [feature matrix](FEATURE_MATRIX.md) and [test plan](TESTING.md). Update this
 
 ## 0.1.0-test build evidence (2026-12-08)
 Both APKs locally compiled against API 35, packaged and signature-verified (min API 23), published under downloads/0.1.0-test. The public downloads matched local binaries byte-for-byte. CI runs not observed; no physical-device connectivity or actual data synchronization has been verified yet.
+
+### 0.2.0-test
+Guided onboarding and QR pairing implemented and locally compiled for both flavors. Physical QR scan, hotspot routing and snapshot receipt pending. Main download link is the official BaselDriveOS GitHub Pages root. The dashboard and other planned features are not completed.
