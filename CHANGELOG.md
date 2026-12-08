@@ -11,3 +11,7 @@
 - `fdf5fcc`: initial Android debug build workflow definition.
 
 A source commit is not a signed or tested APK release. Add version, APK names, signer status, test results and limitations when publishing an actual release.
+
+
+## 0.1.0-test build evidence (2026-12-08)
+Both APKs locally compiled against API 35, packaged and signature-verified (min API 23), published under downloads/0.1.0-test. The public downloads matched local binaries byte-for-byte. CI runs not observed; no physical-device connectivity or actual data synchronization has been verified yet.
