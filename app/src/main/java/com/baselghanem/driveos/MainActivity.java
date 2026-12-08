@@ -6,6 +6,9 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.widget.*;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.util.TypedValue;
 import android.view.View;
 import android.content.*;
 import android.content.pm.PackageManager;
@@ -32,35 +35,49 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         LinearLayout layout=new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(24,24,24,24);
-        layout.setBackgroundColor(Color.rgb(12,19,27));
-        ScrollView scroll=new ScrollView(this); scroll.addView(layout); setContentView(scroll);
-        TextView title=new TextView(this); title.setText(BuildConfig.IS_CAR ? "BASEL DRIVE OS" : "BASEL DRIVE Companion"); title.setTextSize(32); title.setTextColor(0xff5eead4); layout.addView(title);
-        TextView sub=new TextView(this); sub.setText("Designed by Basel Ghanem  •  اتصال محلي مشفر"); sub.setTextSize(18); layout.addView(sub);
-        status=new TextView(this); status.setText("استخدم نفس شبكة Wi-Fi او نقطة الاتصال. اختبر والسيارة متوقفة."); status.setTextSize(18); status.setTextIsSelectable(true); layout.addView(status);
-        host=new Button(this); host.setText("الهاتف: انشاء جلسة اقتران"); layout.addView(host);
-        pair=new EditText(this); pair.setSingleLine(false); pair.setHint("رمز الاقتران من الهاتف"); layout.addView(pair);
-        connect=new Button(this); connect.setText("السيارة: اختبار الاتصال"); layout.addView(connect);
-        Button stop=new Button(this); stop.setText("انهاء الجلسة"); layout.addView(stop);
+        layout.setPadding(dp(24),dp(20),dp(24),dp(20));
+        layout.setBackgroundColor(0xff0b1117);
+        layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true);scroll.addView(layout);setContentView(scroll);
+        TextView label=label("BASEL  /  DRIVE OS",14,0xff65d9d1);label.setLetterSpacing(.13f);layout.addView(label);
+        layout.addView(label(BuildConfig.IS_CAR?"اربط سيارتك":"اربط هاتفك",32,0xfff2f6fa));
+        layout.addView(label("Designed by Basel Ghanem",14,0xff9baeb9));
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(18),dp(16),dp(18),dp(16));card.setBackground(shape(0xff17232c,20));
+        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(18);cp.bottomMargin=dp(12);layout.addView(card,cp);
+        card.addView(label("01  /  الاتصال بالشبكة",19,0xff73ddd4));
+        card.addView(label(BuildConfig.IS_CAR?"شبك الشاشة على نقطة اتصال هاتفك (Hotspot). خلي السيارة متوقفة.":"شغل نقطة الاتصال (Hotspot) على هاتفك، ووصل شاشة السيارة عليها.",17,0xffd8e5ed));
+        card.addView(label("02  /  الاقتران الامن",19,0xff73ddd4));
+        card.addView(label(BuildConfig.IS_CAR?"افتح تطبيق Companion على هاتفك واضغط انشاء رمز. اكتب الرمز الكامل هنا خلال دقيقتين، ثم اضغط اتصال.":"افتح التطبيق على شاشة السيارة، ثم اضغط الزر التالي. انقل الرمز الكامل الى شاشة السيارة خلال دقيقتين.",17,0xffd8e5ed));
+        status=label("بانتظار بدء الاقتران",17,0xffeffaf9);status.setTextIsSelectable(true);status.setPadding(dp(12),dp(12),dp(12),dp(12));status.setBackground(shape(0xff22343d,12));card.addView(status);
+        host=action("انشاء رمز الاقتران",true);card.addView(host);
+        pair=new EditText(this);pair.setSingleLine(false);pair.setTextColor(0xfff2f6fa);pair.setHintTextColor(0xff9baeb9);pair.setHint("الرمز الكامل من الهاتف");pair.setPadding(dp(12),dp(12),dp(12),dp(12));pair.setBackground(shape(0xff101a22,12));card.addView(pair);
+        connect=action("اتصال آمن بالهاتف",true);card.addView(connect);
+        card.addView(label("03  /  نتيجة الاتصال",19,0xff73ddd4));
+        card.addView(label("عند نجاح الاختبار تظهر بطارية الهاتف والموقع اذا سمحت بمشاركته.",16,0xffb9cbd5));
+        Button stop=action("انهاء الجلسة",false);layout.addView(stop);
         host.setVisibility(BuildConfig.IS_CAR ? View.GONE : View.VISIBLE);
         pair.setVisibility(BuildConfig.IS_CAR ? View.VISIBLE : View.GONE);
         connect.setVisibility(BuildConfig.IS_CAR ? View.VISIBLE : View.GONE);
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        Button diagnostics=new Button(this);diagnostics.setText("تشخيص الجهاز");layout.addView(diagnostics);
+        Button diagnostics=action("تشخيص الجهاز",false);layout.addView(diagnostics);
         diagnostics.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("تشخيص الجهاز")
           .setMessage(Diagnostics.report(this)).setPositiveButton("اغلاق",null)
           .setNeutralButton("مشاركة التقرير",(d,w)->startActivity(Diagnostics.shareIntent(this))).show());
         if(!BuildConfig.IS_CAR){
-          Button permission=new Button(this);permission.setText("السماح بمشاركة الموقع (اختياري)");layout.addView(permission);
+          Button permission=action("السماح بمشاركة الموقع (اختياري)",false);layout.addView(permission);
           permission.setOnClickListener(v->requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},21));
         }else{
-          Button maps=new Button(this);maps.setText("فتح الخرائط");layout.addView(maps);
+          Button maps=action("فتح الخرائط",false);layout.addView(maps);
           maps.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0")).setPackage("com.google.android.apps.maps"));}catch(Exception ex){show("خرائط Google غير متاحة على الشاشة");}});
         }
         host.setOnClickListener(v->{host.setEnabled(false); connect.setEnabled(false); new Thread(this::serve).start();});
         connect.setOnClickListener(v->{String code=pair.getText().toString().trim(); host.setEnabled(false); connect.setEnabled(false); new Thread(()->probe(code)).start();});
         stop.setOnClickListener(v->{finish();});
     }
+    private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
+    private GradientDrawable shape(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
+    private TextView label(String value,int size,int color){TextView t=new TextView(this);t.setText(value);t.setTextSize(TypedValue.COMPLEX_UNIT_SP,size);t.setTextColor(color);t.setPadding(0,dp(5),0,dp(6));if(size>=19)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
+    private Button action(String value,boolean primary){Button b=new Button(this);b.setText(value);b.setTextColor(0xfff4fbfa);b.setTextSize(17);b.setAllCaps(false);b.setMinHeight(dp(52));b.setBackground(shape(primary?0xff087e80:0xff263640,12));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(9);b.setLayoutParams(p);return b;}
     private void show(String s){runOnUiThread(()->{if(!closed) status.setText(s);});}
     private static String hex(byte[] b){StringBuilder s=new StringBuilder(); for(byte x:b)s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
     private static String pin(X509Certificate c)throws Exception{return hex(MessageDigest.getInstance("SHA-256").digest(c.getEncoded()));}
