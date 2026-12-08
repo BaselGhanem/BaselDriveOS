@@ -12,3 +12,6 @@ The temporary session expires after two minutes and does not implement persisten
 
 ## 0.2.0-test — guided QR setup
 Install both updated APKs from https://baselghanem.github.io/BaselDriveOS/ while parked. Enable the phone hotspot; connect the car screen to it. Open the automotive app and tap عرض رمز QR. Open Companion, tap مسح رمز السيارة, allow camera access and point the phone camera at the screen. Confirm the data sharing dialog. The QR contains a short-lived 128-bit token and pinned TLS certificate fingerprint; the car receives one authenticated battery/location snapshot. Location is optional. No physical camera or hotspot test yet; automatic reconnect and continuous sync remain pending.
+
+## 0.2.1-test
+Compatibility fix for the Rockchip CC6 head unit. Both APKs include a native updater; check from the app or accept the prompt for a newer release. Updates are downloaded and validated in the app before invoking the Android installer. The old QR protocol remains compatible with 0.2.0; update both apps to enable updates on both devices.

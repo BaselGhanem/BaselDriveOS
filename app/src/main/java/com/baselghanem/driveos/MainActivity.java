@@ -2,8 +2,8 @@ package com.baselghanem.driveos;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
+
+
 import android.widget.*;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
     private volatile boolean working;
     private SurfaceView preview;
     private String pendingCode;
+    private AppUpdater updater;
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         LinearLayout layout=new LinearLayout(this);
@@ -101,6 +102,9 @@ public class MainActivity extends Activity {
           Button maps=action("فتح الخرائط",false);left.addView(maps);
           maps.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0")).setPackage("com.google.android.apps.maps"));}catch(Exception ex){show("خرائط Google غير متاحة على الشاشة");}});
         }
+        updater=new AppUpdater(this);
+        Button update=action("فحص التحديثات  •  0.2.1",false);left.addView(update);update.setOnClickListener(v->updater.resumeInstall());
+        updater.check(false);
         host.setOnClickListener(v->{host.setEnabled(false); new Thread(this::serve).start();});
         connect.setOnClickListener(v->{if(checkSelfPermission(android.Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.CAMERA},22);else startScanner();});
         stop.setOnClickListener(v->{finish();});
@@ -127,23 +131,17 @@ public class MainActivity extends Activity {
     }
     private void serve(){
       try{
-        KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
-        String alias="drive-link";
-        if(!ks.containsAlias(alias)){
-          KeyPairGenerator g=KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA,"AndroidKeyStore");
-          g.initialize(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN|KeyProperties.PURPOSE_DECRYPT)
-            .setKeySize(2048).setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_SHA512)
-            .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1,KeyProperties.SIGNATURE_PADDING_RSA_PSS)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1).build());g.generateKeyPair();
-        }
-        KeyManagerFactory km=KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());km.init(ks,null);
-        SSLContext ctx=SSLContext.getInstance("TLS");ctx.init(km.getKeyManagers(),null,new SecureRandom());
+        show("جاري تجهيز اتصال مشفر...");
+        // This embedded head unit may not implement the hardware AndroidKeyStore.
+        // A fresh in-memory RSA identity is pinned by the QR on every pairing.
+        SessionIdentity identity=SessionIdentity.create();
+        SSLContext ctx=SSLContext.getInstance("TLS");ctx.init(identity.managers,null,new SecureRandom());
         byte[] secret=new byte[16];new SecureRandom().nextBytes(secret);String token=hex(secret);
         String address=ip();
         listener=(SSLServerSocket)ctx.getServerSocketFactory().createServerSocket(PORT,4,InetAddress.getByName(address));
         listener.setEnabledProtocols(new String[]{"TLSv1.2"});listener.setSoTimeout(120000);
         if(closed){listener.close();return;}
-        String code=address+":"+pin((X509Certificate)ks.getCertificate(alias))+":"+token;
+        String code=address+":"+pin(identity.certificate)+":"+token;
         showQr(code);show("امسح الرمز من هاتفك خلال دقيقتين");
         try(SSLSocket s=(SSLSocket)listener.accept()){
           s.setSoTimeout(7000);s.startHandshake();
@@ -160,7 +158,7 @@ public class MainActivity extends Activity {
           show("✓ تم الاتصال المشفر\nبطارية الهاتف: "+battery+"\nموقع الهاتف: "+location);
           out.writeUTF("DONE");out.flush();
         }
-      }catch(Exception e){show("تعذر الاختبار: "+e.getClass().getSimpleName());}
+      }catch(Exception e){show("تعذر تجهيز الاقتران: "+e.getClass().getSimpleName()+" - "+(e.getMessage()==null?"":e.getMessage()));}
       finally{try{if(listener!=null)listener.close();}catch(Exception ignored){};runOnUiThread(()->{if(!closed){host.setEnabled(true);connect.setEnabled(true);qr.setImageDrawable(null);qr.setVisibility(View.GONE);}});}
     }
     private void probe(String code){

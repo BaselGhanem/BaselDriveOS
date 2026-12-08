@@ -11,3 +11,6 @@
 
 ## Actual vehicle network topology
 Basel confirmed the head unit connects to the internet exclusively through the Galaxy A56's mobile hotspot, not a separate Wi-Fi router. Make this the primary pairing/discovery topology; route to the hotspot gateway or discover the phone's tethering interface rather than assuming the first private IPv4 address is correct. Verify phone-to-head-unit reachability on the real hardware. Keep local communication independent from cellular internet availability. Short APK landing page: https://baselghanem.github.io/BaselDriveOS/ (update links with each verified release).
+
+### Physical head unit 2026-12-08
+Rockchip CC6, API 28 (reported release string 16 is inconsistent), 32-bit ARM, four cores, 1280×720 landscape at 160 dpi. The car displayed ProviderException before QR generation in 0.2.0. Replace AndroidKeyStore-generated pairing key with fresh, in-memory RSA-2048 X.509 identity per session, pinned in the QR; no private key is serialized. Desktop identity generation and TLS initialization passed. Physical compatibility retest pending.

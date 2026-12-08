@@ -21,3 +21,7 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 - Reverse pairing: car displays QR; phone scans, explicitly approves sharing, and transmits snapshot over pinned TLS. No long code typing.
 - Prefer car Wi-Fi IPv4 address for the hotspot topology. No automatic reconnection yet.
 - Both APKs compiled locally with SDK 35, stable test key; camera/hotspot require physical validation.
+
+## 0.2.1-test
+- Address embedded AndroidKeyStore ProviderException by using a per-session software RSA identity with the same pinned TLS and 128-bit pairing token.
+- Built-in update check, download, SHA-256 verification, package/version/signature validation and Android installation confirmation. No installation security bypass; allow installation from the app once where required.

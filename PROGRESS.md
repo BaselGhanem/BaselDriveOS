@@ -16,3 +16,5 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 
 ### 0.2.0-test
 Guided onboarding and QR pairing implemented and locally compiled for both flavors. Physical QR scan, hotspot routing and snapshot receipt pending. Main download link is the official BaselDriveOS GitHub Pages root. The dashboard and other planned features are not completed.
+
+0.2.1-test: first real device reported ProviderException on QR generation; compatibility path implemented with ephemeral certificate, and built-in updater implemented. Both APKs compiled and signed, physical retest pending.
