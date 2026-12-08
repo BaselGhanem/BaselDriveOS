@@ -1,18 +1,11 @@
-# BaselDriveOS
+# BASEL DRIVE OS
+Your Car. Your Phone. Your World. | Designed by Basel Ghanem
 
-Independent Android phone-to-head-unit companion, outside ZLink. No Firebase or cloud relay required.
+## 0.1.0-test — hardware and secure link trial
+Two native Android APKs (API 23–35): [Automotive](downloads/0.1.0-test/BaselDriveOS-Automotive.apk) and [Companion](downloads/0.1.0-test/BaselDriveOS-Companion.apk). Both locally compiled and signing verified using Android SDK 35; not tested on actual hardware. CI configured, workflow execution not yet observed. These are test-only builds, not a production release.
 
-## Milestone 1: authenticated local connection
-- One Android APK with phone and car roles, detected or selected explicitly.
-- Test both devices on the same Wi-Fi/hotspot first; then validate Wi-Fi Direct on the actual head unit. Bluetooth hands-free remains the system's call route where supported.
-- Explicit device pairing, authenticated encrypted transport, revocation, connection status and automatic reconnect only for trusted devices.
-- First test: exchange a harmless status/ping message; confirm reconnect and disconnection.
+Install the corresponding app on each device, use the same Wi-Fi network or hotspot, select the phone's pairing session and transfer the temporary code to the car. Only test while safely parked. The phone sends one battery snapshot and recent location only if permission granted. Diagnostics report separates hardware declarations from actual test status. Google Maps shortcut launches installed Maps if present. No Firebase, paid services, firmware changes or root.
 
-## Later milestones
-- Contacts and calls through supported Android APIs and user-granted permissions; verify head-unit Bluetooth hands-free routing independently.
-- Gallery selected by phone owner; transfer over local encrypted link. Screen sharing requires Android MediaProjection consent per session; arbitrary remote application control is not guaranteed.
-- Parked-only gallery, video, app mirroring and distracting interactions. Driving mode offers only safe, large controls. No bypass of platform safety restrictions.
-- Premium adaptive Arabic dashboard, Almarai typography, independent modules for maps, Sakinah and media.
+The temporary session expires after two minutes and does not implement persistent pairing or automatic reconnect yet. Wi-Fi Direct, Bluetooth, live navigation, media, calls, gallery and the luxury dashboard remain roadmap items; never presented as complete.
 
-## Status
-Architecture initialized; hardware compatibility, APK build and physical pairing not yet verified.
+[Roadmap](ROADMAP.md) · [Progress](PROGRESS.md) · [Feature matrix](FEATURE_MATRIX.md) · [Installation](INSTALLATION.md) · [Security](SECURITY.md) · [Diagnostics](DIAGNOSTICS.md)
