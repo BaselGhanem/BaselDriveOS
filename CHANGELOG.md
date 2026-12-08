@@ -1,7 +1,9 @@
 # Changelog
 
 ## Unreleased
-- Define the build/test gates and initial compatibility and privacy expectations.
+- Add Automotive and Companion build flavors with independent package IDs.
+- Add capability declarations to diagnostics and a permission-gated phone snapshot to the encrypted local exchange.
+- Configure CI to assemble both APKs and run tests and lint. Compilation result and physical-device tests remain unverified.
 
 ## Initial source baseline (not a release)
 - `286246b`: architecture and local pairing milestone.
