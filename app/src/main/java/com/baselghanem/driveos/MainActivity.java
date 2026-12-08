@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
     private String pendingCode;
     private AppUpdater updater;
     private DriveDashboard dashboard;
+    private CompanionDashboard companion;
     private ScrollView setupView;
     private volatile boolean active;
     private volatile boolean linked;
@@ -64,13 +65,15 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
+        if(BuildConfig.IS_CAR)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         LinearLayout layout=new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(dp(24),dp(20),dp(24),dp(20));
         layout.setBackgroundColor(0xff0b1117);
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         boolean wide=BuildConfig.IS_CAR && getResources().getConfiguration().screenWidthDp>=480;
-        ScrollView scroll=new ScrollView(this);setupView=scroll; scroll.setFillViewport(true);scroll.addView(layout);setContentView(scroll);
+        ScrollView scroll=new ScrollView(this);setupView=scroll; scroll.setFillViewport(true);scroll.setFitsSystemWindows(!BuildConfig.IS_CAR);scroll.addView(layout);setContentView(scroll);
         LinearLayout left=layout;
         if(wide){layout.setOrientation(LinearLayout.HORIZONTAL);left=new LinearLayout(this);left.setOrientation(LinearLayout.VERTICAL);
           LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMarginEnd(dp(12));layout.addView(left,lp);}
@@ -100,6 +103,7 @@ public class MainActivity extends Activity {
         (wide?left:card).addView(label("03  /  نتيجة الاتصال",19,0xff73ddd4));
         (wide?left:card).addView(label("عند نجاح الاختبار تظهر بطارية الهاتف والموقع اذا سمحت بمشاركته.",16,0xffb9cbd5));
         Button stop=action("انهاء الجلسة",false);left.addView(stop);
+        Button back=action("العودة للوحة القيادة",false);left.addView(back);back.setOnClickListener(v->showHome());
         host.setVisibility(BuildConfig.IS_CAR ? View.VISIBLE : View.GONE);
         connect.setVisibility(BuildConfig.IS_CAR ? View.GONE : View.VISIBLE);
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -112,17 +116,22 @@ public class MainActivity extends Activity {
           permission.setOnClickListener(v->requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},21));
         }
         updater=new AppUpdater(this);
-        Button update=action("فحص التحديثات  •  0.3.0",false);left.addView(update);update.setOnClickListener(v->updater.resumeInstall());
+        Button update=action("فحص التحديثات  •  "+BuildConfig.VERSION_NAME,false);left.addView(update);update.setOnClickListener(v->updater.resumeInstall());
         updater.check(false);
         host.setOnClickListener(v->{host.setEnabled(false); new Thread(this::serve).start();});
         connect.setOnClickListener(v->{if(checkSelfPermission(android.Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.CAMERA},22);else startScanner();});
-        stop.setOnClickListener(v->{disconnect();finish();});
+        stop.setOnClickListener(v->{disconnect();showHome();});
         if(BuildConfig.IS_CAR){
           dashboard=new DriveDashboard(this,()->showSetup(),()->updater.resumeInstall(),()->{if(linked){askMaps=true;Toast.makeText(this,"سيتم فتح الخرائط على الهاتف",Toast.LENGTH_SHORT).show();}else Toast.makeText(this,"اربط الهاتف اولا",Toast.LENGTH_SHORT).show();},()->disconnect());
           setContentView(dashboard.view());dashboard.offline("بانتظار الاقتران");
+        }else{
+          companion=new CompanionDashboard(this,()->{setContentView(setupView);},()->requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},21),()->diagnostics.performClick(),()->updater.resumeInstall(),()->disconnect());
+          setContentView(companion.view());
+          companion.status("بانتظار الاقتران",false);
         }
-
     }
+    private void showHome(){releaseCamera();scanning=false;scanPanel.setVisibility(View.GONE);connect.setEnabled(true);View target=BuildConfig.IS_CAR?dashboard.view():companion.view();if(target.getParent()==null)setContentView(target);}
+    @Override public void onBackPressed(){if(setupView.getParent()!=null){showHome();return;}super.onBackPressed();}
     private void showSetup(){if(BuildConfig.IS_CAR){setContentView(setupView);}}
     private void showDash(){if(dashboard!=null){if(dashboard.view().getParent()==null)setContentView(dashboard.view());}}
     private void receive(JSONObject d){linked=true;runOnUiThread(()->{if(!closed&&dashboard!=null){dashboard.data(d);showDash();}});}
@@ -132,7 +141,7 @@ public class MainActivity extends Activity {
     private GradientDrawable shape(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
     private TextView label(String value,int size,int color){TextView t=new TextView(this);t.setText(value);t.setTextSize(TypedValue.COMPLEX_UNIT_SP,size);t.setTextColor(color);t.setPadding(0,dp(5),0,dp(6));if(size>=19)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     private Button action(String value,boolean primary){Button b=new Button(this);b.setText(value);b.setTextColor(0xfff4fbfa);b.setTextSize(17);b.setAllCaps(false);b.setMinHeight(dp(52));b.setBackground(shape(primary?0xff087e80:0xff263640,12));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(9);b.setLayoutParams(p);return b;}
-    private void show(String s){runOnUiThread(()->{if(!closed) status.setText(s);});}
+    private void show(String s){runOnUiThread(()->{if(!closed){status.setText(s);if(companion!=null)companion.status(s,linked);}});}
     private static String hex(byte[] b){StringBuilder s=new StringBuilder(); for(byte x:b)s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
     private static String pin(X509Certificate c)throws Exception{return hex(MessageDigest.getInstance("SHA-256").digest(c.getEncoded()));}
     private String ip()throws Exception{
@@ -207,11 +216,11 @@ public class MainActivity extends Activity {
             while(!closed&&active&&code.equals(rememberedCode)){
               out.writeUTF(snapshot().toString());out.flush();String ack=in.readUTF();
               if(!"DONE".equals(ack)&&!"MAPS".equals(ack))throw new IOException("No acknowledgement");
-              show("✓ اتصال مباشر • يتم تحديث بيانات الهاتف");runOnUiThread(()->connect.setEnabled(true));
+              linked=true;show("✓ اتصال مباشر • يتم تحديث بيانات الهاتف");runOnUiThread(()->{connect.setEnabled(true);if(setupView.getParent()!=null&&!scanning)showHome();});
               if("MAPS".equals(ack))runOnUiThread(()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0")).setPackage("com.google.android.apps.maps"));}catch(Exception e){show("خرائط Google غير متاحة على الهاتف");}});
               Thread.sleep(4000);
             }
-          }catch(Exception e){show("انقطع الاتصال • جار اعادة المحاولة");runOnUiThread(()->connect.setEnabled(true));if(active&&code.equals(rememberedCode))Thread.sleep(3000);}
+          }catch(Exception e){linked=false;show("انقطع الاتصال • جار اعادة المحاولة");runOnUiThread(()->connect.setEnabled(true));if(active&&code.equals(rememberedCode))Thread.sleep(3000);}
           finally{connection=null;}
         }
       }catch(Exception e){rememberedCode=null;show("تعذر الاتصال: "+e.getClass().getSimpleName()+" - تحقق من الشبكة والرمز");}
@@ -243,7 +252,7 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==21){startLocation();}if(request==22){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)startScanner();else show("يلزم السماح بالكاميرا لمسح رمز السيارة");}}
     @Override protected void onResume(){super.onResume();active=true;startLocation();if(!BuildConfig.IS_CAR&&rememberedCode!=null&&!clientRunning){final String code=rememberedCode;new Thread(()->probe(code)).start();}}
     @Override protected void onPause(){super.onPause();releaseCamera();if(scanning){scanning=false;scanPanel.setVisibility(View.GONE);connect.setEnabled(true);}}
-    @Override protected void onStop(){super.onStop();if(liveManager!=null){liveManager.removeUpdates(liveListener);liveManager=null;}if(!BuildConfig.IS_CAR){active=false;try{if(connection!=null)connection.close();}catch(Exception ignored){}}}
+    @Override protected void onStop(){super.onStop();if(liveManager!=null){liveManager.removeUpdates(liveListener);liveManager=null;}if(!BuildConfig.IS_CAR){active=false;linked=false;if(companion!=null)companion.status("بانتظار استئناف التطبيق",false);try{if(connection!=null)connection.close();}catch(Exception ignored){}}}
     private void startLocation(){if(BuildConfig.IS_CAR||liveManager!=null||checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return;try{liveManager=(LocationManager)getSystemService(LOCATION_SERVICE);liveManager.requestLocationUpdates(LocationManager.GPS_PROVIDER,3000,0,liveListener);}catch(Exception ignored){liveManager=null;}}
     private JSONObject snapshot()throws Exception{
         JSONObject data=new JSONObject();data.put("type","PONG");
@@ -261,5 +270,5 @@ public class MainActivity extends Activity {
         }
         return data;
     }
-    @Override protected void onDestroy(){closed=true;disconnect();if(dashboard!=null)dashboard.close();releaseCamera();try{if(listener!=null)listener.close();}catch(Exception ignored){}super.onDestroy();}
+    @Override protected void onDestroy(){closed=true;disconnect();if(dashboard!=null)dashboard.close();if(companion!=null)companion.close();releaseCamera();try{if(listener!=null)listener.close();}catch(Exception ignored){}super.onDestroy();}
 }

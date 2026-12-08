@@ -1,3 +1,6 @@
+## 0.4.0-test
+- Native cockpit and Companion dashboards, bundled Almarai, original vehicle artwork, real connection and battery indicators, GPS gauge, audio control, Sakina shortcut where installed, and existing signed updater.
+
 # Changelog
 
 ## Unreleased

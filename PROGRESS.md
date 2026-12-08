@@ -1,3 +1,6 @@
+## 0.4.0-test
+Both redesigned APKs compiled, signed and verified with same test certificate as 0.3.0. Device rendering and update/pairing regression testing pending. Voice, weather, live routing/ETA, notification, calls and gallery not implemented.
+
 # Progress
 
 Track the implementation and verification separately. A repository commit proves only source availability.

@@ -1,3 +1,6 @@
+## 0.4.0-test validation
+Both native flavors compiled against API 35 using ECJ, D8 and Android build tools; apksigner verified package version 6 and matching certificate. Physical car and phone: repeat pairing, dashboard use, offline state, media volume, app shortcut, update, and check screen insets. No runtime verification claimed.
+
 # Testing and acceptance
 
 ## Build gates

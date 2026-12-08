@@ -1,8 +1,14 @@
 package com.baselghanem.driveos;
+
 import android.app.Activity;
-import android.graphics.Color;
-import android.graphics.Typeface;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.Context;
+import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
+import android.media.AudioManager;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
@@ -12,35 +18,273 @@ import java.util.Date;
 import java.util.Locale;
 
 final class DriveDashboard {
- private final Activity a;
- private final LinearLayout root;
- private TextView clock, date, battery, charging, gps, speed, state, age;
- private final int teal=0xff54d9cf, white=0xfff2f6f7, muted=0xff8fa8b4;
- DriveDashboard(Activity a,Runnable setup,Runnable update,Runnable maps,Runnable disconnect){
-  this.a=a;root=column();root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);root.setPadding(dp(26),dp(20),dp(26),dp(20));root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff13282d,0xff0a111a,0xff080b10}));
-  LinearLayout top=row();root.addView(top,new LinearLayout.LayoutParams(-1,-2));LinearLayout brand=column();top.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-  TextView logo=text("BASEL  DRIVE OS",25,white,true);logo.setLetterSpacing(.10f);brand.addView(logo);brand.addView(text("Designed by Basel Ghanem",13,muted,false));
-  state=text("●  بانتظار الهاتف",16,teal,true);state.setGravity(Gravity.CENTER);state.setPadding(dp(18),dp(10),dp(18),dp(10));state.setBackground(bg(0xff193d3e,20));top.addView(state);
-  LinearLayout content=row();LinearLayout.LayoutParams fill=new LinearLayout.LayoutParams(-1,0,1);fill.topMargin=dp(16);fill.bottomMargin=dp(12);root.addView(content,fill);
-  LinearLayout hero=panel();content.addView(hero,new LinearLayout.LayoutParams(0,-1,1.35f));hero.addView(text("مساحتك الشخصية",17,teal,true));clock=text("--:--",72,white,true);hero.addView(clock);date=text("—",20,muted,false);hero.addView(date);hero.addView(new View(a),new LinearLayout.LayoutParams(1,0,1));
-  hero.addView(text("سرعة GPS  •  من الهاتف",16,muted,false));speed=text("— كم/س",36,white,true);hero.addView(speed);
-  LinearLayout cards=column();LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,-1,1);right.setMarginStart(dp(12));content.addView(cards,right);
-  LinearLayout power=panel();cards.addView(power,new LinearLayout.LayoutParams(-1,0,1));power.addView(text("بطارية الهاتف",16,muted,false));battery=text("—",45,white,true);power.addView(battery);charging=text("بانتظار الاتصال",16,teal,false);power.addView(charging);
-  LinearLayout location=panel();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,0,1);lp.topMargin=dp(12);cards.addView(location,lp);location.addView(text("الموقع من الهاتف",16,muted,false));gps=text("غير متاح",24,white,true);location.addView(gps);age=text("—",14,muted,false);location.addView(age);
-  LinearLayout bar=row();root.addView(bar,new LinearLayout.LayoutParams(-1,-2));addAction(bar,"الملاحة على الهاتف",maps,true);addAction(bar,"الاقتران",setup,false);addAction(bar,"التحديثات",update,false);addAction(bar,"قطع الاتصال",disconnect,false);
-  tick.run();
- }
- private final Runnable tick=new Runnable(){public void run(){if(a.isFinishing())return;Date now=new Date();clock.setText(new SimpleDateFormat("HH:mm",Locale.US).format(now));date.setText(new SimpleDateFormat("EEEE، d MMMM yyyy",new Locale("ar","JO")).format(now));root.postDelayed(this,1000);}};
- View view(){return root;}
- void close(){root.removeCallbacks(tick);}
- void offline(String status){state.setText("●  "+status);state.setTextColor(0xfff5ca86);battery.setText("—");charging.setText("غير متصل");gps.setText("غير متاح");age.setText("—");speed.setText("— كم/س");}
- void data(JSONObject d){state.setText("●  متصل بشكل امن");state.setTextColor(teal);int p=d.optInt("battery",-1);battery.setText(p>=0&&p<=100?p+"%":"—");charging.setText(d.optBoolean("charging")?"قيد الشحن":"من بطارية الهاتف");
-  if(d.has("lat")&&d.has("lon")){gps.setText("موقع متاح");age.setText("عمر القراءة: "+d.optLong("ageSeconds")+" ث");}else{gps.setText("غير متاح");age.setText("الموقع غير مصرح او قديم");}speed.setText(d.has("speedKmh")?String.format(Locale.US,"%.0f كم/س",d.optDouble("speedKmh")):"— كم/س");}
- private int dp(int x){return (int)(x*a.getResources().getDisplayMetrics().density+.5f);}
- private LinearLayout column(){LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.VERTICAL);return l;}
- private LinearLayout row(){LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
- private LinearLayout panel(){LinearLayout l=column();l.setPadding(dp(22),dp(16),dp(22),dp(16));l.setBackground(bg(0xff15242c,24));return l;}
- private GradientDrawable bg(int c,int radius){GradientDrawable g=new GradientDrawable();g.setColor(c);g.setCornerRadius(dp(radius));return g;}
- private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(a);t.setText(s);t.setTextColor(color);t.setTextSize(size);t.setIncludeFontPadding(false);t.setPadding(0,dp(3),0,dp(3));if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
- private void addAction(LinearLayout l,String name,Runnable click,boolean main){Button b=new Button(a);b.setText(name);b.setTextColor(white);b.setTextSize(16);b.setAllCaps(false);b.setBackground(bg(main?0xff087e80:0xff20343c,15));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(60),1);p.setMarginStart(dp(6));p.setMarginEnd(dp(6));l.addView(b,p);b.setOnClickListener(v->click.run());}
+    private static final int INK=0xff081214, TEAL=0xff68f5e6, WHITE=0xffeff9f8, MUTED=0xffabc3c7;
+    private final Activity a;
+    private final LinearLayout root;
+    private final Typeface arabic;
+    private final float scale;
+    private final Gauge gauge;
+    private TextView clock,date,battery,charging,gps,state,age;
+    private final SimpleDateFormat clockFmt=new SimpleDateFormat("HH:mm",Locale.US);
+    private final SimpleDateFormat dateFmt=new SimpleDateFormat("EEEE، d MMMM",new Locale("ar","JO"));
+
+    DriveDashboard(Activity a,Runnable setup,Runnable update,Runnable maps,Runnable disconnect){
+        this.a=a;
+        int w=a.getResources().getConfiguration().screenWidthDp;
+        int h=a.getResources().getConfiguration().screenHeightDp;
+        boolean wide=w>=700 && w>h;
+        scale=wide?Math.max(.72f,Math.min(1.27f,Math.min(w/1020f,h/580f))):1f;
+        Typeface font=Typeface.DEFAULT;
+        try{font=Typeface.createFromAsset(a.getAssets(),"Almarai-Regular.ttf");}catch(RuntimeException ignored){}
+        arabic=font;
+        root=column();
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        root.setPadding(dp(18),dp(12),dp(18),dp(12));
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff192e32,INK,0xff081416}));
+        LinearLayout header=row();
+        header.setPadding(dp(6),0,dp(6),0);
+        TextView brand=text("BASEL  /  DRIVE OS",20,WHITE,true);
+        brand.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
+        brand.setLetterSpacing(.10f);
+        header.addView(brand,new LinearLayout.LayoutParams(0,dp(46),1));
+        state=text("بانتظار الاقتران",14,TEAL,true);
+        state.setPadding(dp(15),0,dp(15),0);state.setGravity(Gravity.CENTER);
+        state.setBackground(panel(8,0xff163938,0xff102725,0xff2e4b4c));
+        header.addView(state,new LinearLayout.LayoutParams(-2,dp(34)));
+        root.addView(header,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout body=wide?row():column();
+        body.setGravity(Gravity.TOP);
+        ScrollView scroll=null;
+        if(wide)root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
+        else {
+            scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.addView(body);
+            root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        }
+        LinearLayout rail=wide?column():row();
+        rail.setBackground(panel(20,0xff142429,0xff081418,0xff32484a));
+        rail.setPadding(dp(6),dp(8),dp(6),dp(8));
+        if(wide)body.addView(rail,new LinearLayout.LayoutParams(dp(72),-1));
+        else body.addView(rail,new LinearLayout.LayoutParams(-1,dp(74)));
+        railAction(rail,wide,"⌂","الرئيسية",true,()->{if(!wide)((ScrollView)body.getParent()).smoothScrollTo(0,0);else body.requestFocus();});
+        railAction(rail,wide,"⌖","خرائط",false,maps);
+        railAction(rail,wide,"♫","الصوت",false,this::audio);
+        railAction(rail,wide,"▦","التطبيقات",false,this::apps);
+        railAction(rail,wide,"⚙","الاعدادات",false,()->settings(setup,update,disconnect));
+
+        LinearLayout scenic=column();
+        LinearLayout.LayoutParams scene=wide?new LinearLayout.LayoutParams(0,-1,1.1f):new LinearLayout.LayoutParams(-1,dp(292));
+        if(wide)scene.leftMargin=dp(12);else scene.topMargin=dp(12);body.addView(scenic,scene);
+        FrameLayout visual=new FrameLayout(a);
+        gauge=new Gauge(a);
+        visual.addView(gauge,new FrameLayout.LayoutParams(-1,-1));
+        TextView source=text("GPS  •  من الهاتف",12,0xffdcf5f4,true);
+        source.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams sy=new FrameLayout.LayoutParams(-1,dp(31),Gravity.BOTTOM);visual.addView(source,sy);
+        scenic.addView(visual,new LinearLayout.LayoutParams(-1,0,1));
+        cardAction(scenic,"⌖   الملاحة على الهاتف",maps,dp(60),true);
+
+        LinearLayout center=column();
+        LinearLayout.LayoutParams cp=wide?new LinearLayout.LayoutParams(0,-1,1.35f):new LinearLayout.LayoutParams(-1,-2);
+        if(wide)cp.leftMargin=dp(12);else cp.topMargin=dp(12);body.addView(center,cp);
+        LinearLayout hero=card(0xff193638,0xff0b1d22);
+        hero.addView(text("مقصورة القيادة الشخصية",14,TEAL,true));
+        hero.addView(text("مرحبا باسل",36,WHITE,true));
+        hero.addView(text("Designed by Basel Ghanem",14,MUTED,false));
+        center.addView(hero,wide?new LinearLayout.LayoutParams(-1,0,1.1f):new LinearLayout.LayoutParams(-1,-2));
+
+        LinearLayout quick=row();LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-1,dp(67));qp.topMargin=dp(10);
+        center.addView(quick,qp);
+        action(quick,"♫  الصوت",this::audio,false);
+        action(quick,"▦  التطبيقات",this::apps,false);
+        LinearLayout location=card(0xff14272f,0xff0a161a);
+        location.addView(text("الموقع من الهاتف",14,TEAL,true));
+        gps=text("غير متاح",22,WHITE,true);location.addView(gps);
+        age=text("—",13,MUTED,false);location.addView(age);
+        LinearLayout.LayoutParams loc=wide?new LinearLayout.LayoutParams(-1,0,.95f):new LinearLayout.LayoutParams(-1,-2);
+        loc.topMargin=dp(10); center.addView(location,loc);
+
+        LinearLayout right=column();
+        LinearLayout.LayoutParams rp=wide?new LinearLayout.LayoutParams(0,-1,.94f):new LinearLayout.LayoutParams(-1,-2);
+        if(wide)rp.leftMargin=dp(12);else rp.topMargin=dp(12);body.addView(right,rp);
+        LinearLayout time=card(0xff162d31,0xff0b1c21);
+        time.addView(text("الوقت المحلي",14,TEAL,true));
+        clock=text("--:--",52,WHITE,true);clock.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);clock.setTextDirection(View.TEXT_DIRECTION_LTR);
+        time.addView(clock);
+        date=text("—",15,MUTED,false);time.addView(date);
+        right.addView(time,wide?new LinearLayout.LayoutParams(-1,0,1.1f):new LinearLayout.LayoutParams(-1,-2));
+
+        LinearLayout power=card(0xff163232,0xff0a1a1b);
+        power.addView(text("بطارية الهاتف",14,TEAL,true));battery=text("—",35,WHITE,true);power.addView(battery);
+        charging=text("غير متصل",13,MUTED,false);power.addView(charging);
+        LinearLayout.LayoutParams plp=wide?new LinearLayout.LayoutParams(-1,0,.86f):new LinearLayout.LayoutParams(-1,-2);
+        plp.topMargin=dp(10);right.addView(power,plp);
+        cardAction(right,"الأجهزة والاقتران",setup,dp(53),false);
+        tick.run();
+    }
+
+    private final Runnable tick=new Runnable(){public void run(){
+        if(a.isFinishing())return;
+        Date now=new Date();clock.setText(clockFmt.format(now));date.setText(dateFmt.format(now));
+        root.postDelayed(this,1000);
+    }};
+    View view(){return root;}
+    void close(){root.removeCallbacks(tick);}
+    void offline(String status){
+        state.setText("○  "+status);state.setTextColor(0xffffd298);battery.setText("—");charging.setText("غير متصل");
+        gps.setText("غير متاح");age.setText("بانتظار مشاركة الموقع");gauge.update(Double.NaN);
+    }
+    void data(JSONObject d){
+        state.setText("●  اتصال مشفر");state.setTextColor(TEAL);
+        int p=d.optInt("battery",-1);battery.setText(p>=0&&p<=100?p+"%":"—");
+        charging.setText(p<0?"لا توجد قراءة":d.optBoolean("charging")?"قيد الشحن":"من بطارية الهاتف");
+        if(d.has("lat")&&d.has("lon")){
+            gps.setText("الموقع متاح");age.setText("عمر القراءة: "+d.optLong("ageSeconds")+" ث");
+        }else{gps.setText("غير متاح");age.setText("الموقع غير مصرح او قديم");}
+        gauge.update(d.optDouble("speedKmh",Double.NaN));
+    }
+
+    private void settings(Runnable setup,Runnable update,Runnable disconnect){
+        String[] options={"الاقتران والاجهزة","فحص التحديثات","تشخيص الشاشة","قطع الاتصال"};
+        new AlertDialog.Builder(a).setTitle("اعدادات المقصورة").setItems(options,(dialog,i)->{
+            if(i==0)setup.run();
+            if(i==1)update.run();
+            if(i==2)new AlertDialog.Builder(a).setTitle("تشخيص الشاشة").setMessage(Diagnostics.report(a)).setPositiveButton("اغلاق",null).show();
+            if(i==3)new AlertDialog.Builder(a).setTitle("قطع الاتصال؟").setMessage("تتوقف مزامنة بطارية الهاتف والموقع.").setNegativeButton("الغاء",null).setPositiveButton("قطع الاتصال",(d,w)->disconnect.run()).show();
+        }).setNegativeButton("اغلاق",null).show();
+    }
+    private void apps(){
+        Intent sakina=a.getPackageManager().getLaunchIntentForPackage("com.baselghanem.sakinah");
+        if(sakina==null){
+            new AlertDialog.Builder(a).setTitle("التطبيقات الصوتية").setMessage("لم يتم العثور على تطبيق سكينة على هذه الشاشة.").setPositiveButton("اغلاق",null).show();return;
+        }
+        new AlertDialog.Builder(a).setTitle("التطبيقات الصوتية").setItems(new String[]{"سكينة على شاشة السيارة"},(d,i)->{
+            try{a.startActivity(sakina);}catch(RuntimeException e){Toast.makeText(a,"تعذر فتح سكينة",Toast.LENGTH_SHORT).show();}
+        }).setNegativeButton("اغلاق",null).show();
+    }
+    private void audio(){
+        AudioManager am=(AudioManager)a.getSystemService(Context.AUDIO_SERVICE);
+        if(am==null)return;
+        String[] options={"رفع صوت الوسائط","خفض صوت الوسائط"};
+        AlertDialog dialog=new AlertDialog.Builder(a).setTitle("صوت الشاشة").setItems(options,(d,i)->{
+            try{am.adjustStreamVolume(AudioManager.STREAM_MUSIC,i==0?AudioManager.ADJUST_RAISE:AudioManager.ADJUST_LOWER,AudioManager.FLAG_SHOW_UI);}
+            catch(RuntimeException ex){Toast.makeText(a,"تعذر تعديل صوت الوسائط",Toast.LENGTH_SHORT).show();}
+        }).setNegativeButton("اغلاق",null).create();
+        dialog.show();
+    }
+
+    private int dp(float x){return Math.round(x*scale*a.getResources().getDisplayMetrics().density);}
+    private LinearLayout column(){LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    private LinearLayout row(){LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    private LinearLayout card(int light,int dark){
+        LinearLayout l=column();l.setPadding(dp(16),dp(12),dp(16),dp(12));l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setBackground(panel(20,light,dark,0xff365358));return l;
+    }
+    private GradientDrawable panel(int radius,int light,int dark,int stroke){
+        GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{light,dark});
+        g.setCornerRadius(dp(radius));g.setStroke(dp(1),stroke);return g;
+    }
+    private TextView text(String s,float size,int color,boolean bold){
+        TextView t=new TextView(a);t.setText(s);t.setTextColor(color);t.setTextSize(size*scale);
+        t.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        t.setTypeface(arabic,bold?Typeface.BOLD:Typeface.NORMAL);t.setIncludeFontPadding(true);
+        t.setPadding(0,dp(1),0,dp(1));return t;
+    }
+    private TextView button(String s,Runnable click,boolean main){
+        TextView t=text(s,16,main?0xffd8fffc:WHITE,true);t.setGravity(Gravity.CENTER);
+        GradientDrawable bg=panel(13,main?0xff156563:0xff1a3336,main?0xff103737:0xff101f23,main?0xff5bddcf:0xff3c565a);
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x4270f6e8),bg,null));
+        t.setOnClickListener(v->click.run());t.setFocusable(true);
+        t.setOnFocusChangeListener((v,f)->t.setTextColor(f?TEAL:main?0xffd8fffc:WHITE));return t;
+    }
+    private void railAction(LinearLayout l,boolean vertical,String icon,String label,boolean selected,Runnable click){
+        TextView b=button(icon+"\n"+label,click,selected);b.setTextSize(13*scale);b.setContentDescription(label);
+        LinearLayout.LayoutParams p=vertical?new LinearLayout.LayoutParams(-1,0,1):new LinearLayout.LayoutParams(0,-1,1);
+        p.setMargins(dp(2),dp(3),dp(2),dp(3));l.addView(b,p);
+    }
+    private void action(LinearLayout row,String label,Runnable click,boolean main){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);
+        p.leftMargin=dp(3);p.rightMargin=dp(3);
+        row.addView(button(label,click,main),p);
+    }
+    private void cardAction(LinearLayout l,String label,Runnable click,int height,boolean main){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,height);p.topMargin=dp(10);l.addView(button(label,click,main),p);
+    }
+
+    private static final class Gauge extends View {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF oval=new RectF();
+        private final Typeface numberTypeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);
+        private final float[] left={0,.60f,.15f,.55f,.22f,.58f,.32f,.51f,.45f,.60f,.49f,.58f,.62f,.65f,0,.72f};
+        private final float[] right={.44f,.65f,.54f,.59f,.66f,.55f,.74f,.57f,.84f,.49f,.92f,.54f,1,.50f,1,.74f,.44f,.74f};
+        private final float[] road={0,1,.46f,.66f,.54f,.66f,1,1};
+        private final float[] car={-1,.70f,-.88f,.15f,-.62f,-.03f,-.44f,-.32f,.44f,-.32f,.62f,-.03f,.88f,.15f,1,.70f,.86f,.93f,-.86f,.93f};
+        private final float[] windshield={-.60f,.05f,-.42f,-.23f,.42f,-.23f,.60f,.05f};
+        private final Path polygon=new Path();
+        private Shader sky,horizon;
+        @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
+            super.onSizeChanged(w,h,oldW,oldH);
+            sky=h>0?new LinearGradient(0,0,0,h,new int[]{0xff102329,0xff0c1920,0xff34434c,0xff101b20,0xff061014},new float[]{0,.34f,.56f,.67f,1},Shader.TileMode.CLAMP):null;
+            horizon=w>0&&h>0?new RadialGradient(w*.51f,h*.61f,w*.53f,new int[]{0x987ab4a5,0x406c9d91,0x006c9d91},null,Shader.TileMode.CLAMP):null;
+        }
+        private double speed=Double.NaN;
+        Gauge(Context c){super(c);setContentDescription("سرعة الهاتف غير متاحة");}
+        void update(double next){
+            double sane=Double.isNaN(next)||Double.isInfinite(next)||next<0?Double.NaN:next;
+            if(Double.compare(speed,sane)==0)return;
+            speed=sane;
+            setContentDescription(Double.isNaN(speed)?"سرعة الهاتف غير متاحة":"السرعة من الهاتف "+Math.round(speed)+" كم في الساعة");
+            invalidate();
+        }
+        @Override protected void onDraw(Canvas c){
+            super.onDraw(c);
+            float w=getWidth(),h=getHeight();if(w<1||h<1)return;
+            float cx=w*.50f,cy=h*.39f,r=Math.min(w*.39f,h*.33f);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(sky);
+            c.drawRoundRect(0,0,w,h,24,24,p);
+            if(horizon!=null){p.setShader(horizon);c.drawRoundRect(0,0,w,h,24,24,p);}
+            p.setShader(null);
+            poly(c,w,h,left,0xff13252a);
+            poly(c,w,h,right,0xff152c31);
+            poly(c,w,h,road,0xff172d34);
+            stroke(c,0,h,w*.46f,h*.66f,0xff2baead,2);stroke(c,w,h,w*.54f,h*.66f,0xff2baead,2);
+            for(int i=0;i<5;i++){
+                float z=i/5f, q=(i+.32f)/5f;
+                stroke(c,cx,h*(.68f+.32f*z*z),cx,h*(.68f+.32f*q*q),0xff6cadac,2);
+            }
+
+            p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);
+            oval.set(cx-r,cy-r,cx+r,cy+r);
+            p.setStrokeWidth(r*.10f);p.setColor(0xff254b52);c.drawArc(oval,140,260,false,p);
+            p.setStrokeWidth(r*.022f);p.setColor(0xff73baba);c.drawArc(oval,142,256,false,p);
+            for(int i=0;i<=26;i++){
+                double ang=Math.toRadians(140+i*10);
+                float s=(float)Math.sin(ang),co=(float)Math.cos(ang);
+                stroke(c,cx+co*r*.82f,cy+s*r*.82f,cx+co*r*.91f,cy+s*r*.91f,(i%5==0?0xff8dcecd:0xff426269),i%5==0?2:1);
+            }
+            if(!Double.isNaN(speed)&&speed>0){
+                float sweep=(float)Math.min(speed/160d,1d)*260;
+                p.setStrokeWidth(r*.11f);p.setColor(0xff15645f);c.drawArc(oval,140,sweep,false,p);
+                p.setStrokeWidth(r*.060f);p.setColor(TEAL);c.drawArc(oval,140,sweep,false,p);
+            }
+            p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setColor(WHITE);
+            p.setTypeface(numberTypeface);p.setTextSize(r*.70f);
+            c.drawText(Double.isNaN(speed)?"—":String.format(Locale.US,"%.0f",speed),cx,cy+r*.16f,p);
+            p.setColor(MUTED);p.setTextSize(r*.18f);c.drawText("كم/س",cx,cy+r*.43f,p);
+            c.save();c.translate(cx,h*.78f);float k=Math.min(w*.105f,h*.13f);c.scale(k,k);
+            poly(c,1,1,car,0xff23474f);
+            poly(c,1,1,windshield,0xff0a171e);
+            stroke(c,-.74f,.48f,.74f,.48f,0xfffb6e72,.065f);
+            stroke(c,-.63f,.83f,.63f,.83f,0xff68f5e6,.023f);
+            c.restore();
+        }
+        private void poly(Canvas c,float w,float h,float[] xy,int color){
+            polygon.rewind();polygon.moveTo(xy[0]*w,xy[1]*h);
+            for(int i=2;i<xy.length;i+=2)polygon.lineTo(xy[i]*w,xy[i+1]*h);
+            polygon.close();p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawPath(polygon,p);
+        }
+        private void stroke(Canvas c,float x,float y,float x2,float y2,int color,float size){
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(size);p.setColor(color);c.drawLine(x,y,x2,y2,p);
+        }
+    }
 }
