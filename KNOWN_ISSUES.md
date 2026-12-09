@@ -14,3 +14,8 @@ Basel confirmed the head unit connects to the internet exclusively through the G
 
 ### Physical head unit 2026-12-08
 Rockchip CC6, API 28 (reported release string 16 is inconsistent), 32-bit ARM, four cores, 1280×720 landscape at 160 dpi. The car displayed ProviderException before QR generation in 0.2.0. Replace AndroidKeyStore-generated pairing key with fresh, in-memory RSA-2048 X.509 identity per session, pinned in the QR; no private key is serialized. Desktop identity generation and TLS initialization passed. Physical compatibility retest pending.
+
+### 0.4.1-test
+- Android can terminate the phone service; reopen Companion to restart after force-stop/reboot. Actual hotspot IP changes require a new QR; persistent reconnection has not been verified on the head unit.
+- Maps navigation depends on the ongoing notification text provided by Google Maps and explicit notification access. Does not mirror map tiles, route geometry or traffic.
+- Phone app inventory is opt-in and read-only. Weather requires internet; prayer times are approximate calculations, not an official timetable.

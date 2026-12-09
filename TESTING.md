@@ -30,3 +30,6 @@ Build: both flavors compiled with Android SDK 35, ECJ, D8 and stable test signin
 0.2.1-test: desktop per-session identity generation and TLS initialization passed; both APKs rebuilt/signed. Native camera, hotspot, update permission and installation on actual Android devices require a physical retest.
 
 0.3.0-test: compiled both flavors with SDK 35 and verified APK signing. Real hardware: update both, open car dashboard, tap pairing and generate QR, scan and confirm; observe battery/location update and disconnect/reconnect while apps remain open. Test phone Maps command and permission denial. Do not assume background sync or cross-restart pairing.
+
+### 0.4.1-test physical checklist
+While parked, update both APKs over existing installations. Pair once, enable precise location and the two optional sharing switches in Companion, start navigation in Google Maps on the phone, lock phone, then verify car battery/location/notification text continue changing. Toggle hotspot off/on and reopen both apps; verify reconnect with the same endpoint. Observe weather and prayer cards, app inventory, stale GPS labels and disconnect. No full map or remote app launching claimed.

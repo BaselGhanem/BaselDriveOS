@@ -34,3 +34,10 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 - Pinned TLS session now exchanges snapshots every four seconds; reconnects to the same car IP and certificate while the foreground apps and session remain alive. A fresh QR is required after restarting the car app or changing its IP; persistent trusted pairing across restarts is not yet implemented.
 - Navigation shortcut explicitly asks the connected phone to open Google Maps, not the screen's local Maps. Screen mirroring/routing is not implemented. Foreground location updates pause when Companion goes into the background.
 - Both APKs compiled and signed. Real device dashboard/continuous sync validation pending.
+
+## 0.4.1-test
+- Companion location foreground service keeps sharing over the paired TLS connection while Maps is open or phone is locked; reconnects to known endpoint.
+- Persist paired car identity and token in the app sandbox; the first upgrade needs one new pairing. A changed hotspot IP may still need a new QR.
+- Opt-in Maps navigation notification text and installed phone launcher app names. No remote app launch, full map rendering or turn-by-turn guarantee.
+- Weather from Open-Meteo using coarse grid and explicit Amman fallback; offline approximate prayer times and countdown. Cached/expired weather is labeled.
+- Both APKs compiled and verified with prior test signing certificate; Galaxy and head-unit validation pending.

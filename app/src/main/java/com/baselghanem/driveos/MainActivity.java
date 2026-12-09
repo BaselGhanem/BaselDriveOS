@@ -53,15 +53,15 @@ public class MainActivity extends Activity {
     private DriveDashboard dashboard;
     private CompanionDashboard companion;
     private ScrollView setupView;
-    private volatile boolean active;
     private volatile boolean linked;
-    private volatile boolean askMaps;
     private volatile SSLSocket connection;
-    private volatile String rememberedCode;
-    private volatile boolean clientRunning;
-    private volatile Location liveLocation;
-    private LocationManager liveManager;
-    private final android.location.LocationListener liveListener=new android.location.LocationListener(){public void onLocationChanged(Location value){liveLocation=value;}public void onProviderEnabled(String p){}public void onProviderDisabled(String p){}public void onStatusChanged(String p,int s,Bundle b){}};
+    private volatile boolean prepared, serverRunning;
+    private final Object pairingLock=new Object();
+    private volatile int pairEpoch;
+    private final BroadcastReceiver syncStatus=new BroadcastReceiver(){
+        @Override public void onReceive(Context c,Intent i){phoneStatus();}
+    };
+    private boolean syncReceiverRegistered;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -114,36 +114,85 @@ public class MainActivity extends Activity {
         if(!BuildConfig.IS_CAR){
           Button permission=action("السماح بمشاركة الموقع (اختياري)",false);left.addView(permission);
           permission.setOnClickListener(v->requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},21));
+          android.content.SharedPreferences prefs=getSharedPreferences("drive_options",0);
+          Switch apps=new Switch(this);apps.setText("مشاركة اسماء تطبيقات الهاتف");apps.setPadding(0,dp(12),0,dp(12));apps.setChecked(prefs.getBoolean("share_apps",false));left.addView(apps);
+          apps.setOnCheckedChangeListener((button,checked)->prefs.edit().putBoolean("share_apps",checked).apply());
+          Button nav=action("مزامنة ارشادات خرائط Google",false);left.addView(nav);
+          nav.setOnClickListener(v->{
+              boolean on=prefs.getBoolean("maps_navigation",false);
+              new android.app.AlertDialog.Builder(this).setTitle("ارشادات خرائط Google")
+                .setMessage("بعد اذنك، يعرض Basel Drive نص اشعار الملاحة الجاري من خرائط Google فقط داخل الاتصال المشفر مع سيارتك. لا يرسل الاشعارات الاخرى ولا يحفظ سجل الملاحة.")
+                .setPositiveButton("فتح اعدادات الوصول",(d,w)->{
+                    prefs.edit().putBoolean("maps_navigation",true).apply();
+                    try{startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}
+                    catch(ActivityNotFoundException ignored){show("اعدادات وصول الاشعارات غير متاحة");}
+                }).setNegativeButton(on?"ايقاف المزامنة":"الغاء",(d,w)->{if(on)prefs.edit().putBoolean("maps_navigation",false).apply();}).show();
+          });
         }
         updater=new AppUpdater(this);
         Button update=action("فحص التحديثات  •  "+BuildConfig.VERSION_NAME,false);left.addView(update);update.setOnClickListener(v->updater.resumeInstall());
         updater.check(false);
-        host.setOnClickListener(v->{host.setEnabled(false); new Thread(this::serve).start();});
+        host.setOnClickListener(v->{
+          if(serverRunning){
+            clearCarPairing();try{if(connection!=null)connection.close();if(listener!=null)listener.close();}catch(IOException ignored){}
+            host.setEnabled(false);getWindow().getDecorView().postDelayed(this::startServer,700);
+          }else{clearCarPairing();startServer();}
+        });
         connect.setOnClickListener(v->{if(checkSelfPermission(android.Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.CAMERA},22);else startScanner();});
         stop.setOnClickListener(v->{disconnect();showHome();});
         if(BuildConfig.IS_CAR){
-          dashboard=new DriveDashboard(this,()->showSetup(),()->updater.resumeInstall(),()->{if(linked){askMaps=true;Toast.makeText(this,"سيتم فتح الخرائط على الهاتف",Toast.LENGTH_SHORT).show();}else Toast.makeText(this,"اربط الهاتف اولا",Toast.LENGTH_SHORT).show();},()->disconnect());
-          setContentView(dashboard.view());dashboard.offline("بانتظار الاقتران");
+          dashboard=new DriveDashboard(this,()->showSetup(),()->updater.resumeInstall(),()->Toast.makeText(this,linked?"شغل الملاحة في خرائط Google على الهاتف لتصل الارشادات الى الشاشة":"اربط الهاتف اولا",Toast.LENGTH_LONG).show(),()->disconnect());
+          setContentView(dashboard.view());dashboard.offline("بانتظار الاقتران");if(carPrefs().contains("token"))startServer();
         }else{
           companion=new CompanionDashboard(this,()->{setContentView(setupView);},()->requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},21),()->diagnostics.performClick(),()->updater.resumeInstall(),()->disconnect());
           setContentView(companion.view());
-          companion.status("بانتظار الاقتران",false);
+          phoneStatus();
         }
     }
     private void showHome(){releaseCamera();scanning=false;scanPanel.setVisibility(View.GONE);connect.setEnabled(true);View target=BuildConfig.IS_CAR?dashboard.view():companion.view();if(target.getParent()==null)setContentView(target);}
     @Override public void onBackPressed(){if(setupView.getParent()!=null){showHome();return;}super.onBackPressed();}
     private void showSetup(){if(BuildConfig.IS_CAR){setContentView(setupView);}}
     private void showDash(){if(dashboard!=null){if(dashboard.view().getParent()==null)setContentView(dashboard.view());}}
-    private void receive(JSONObject d){linked=true;runOnUiThread(()->{if(!closed&&dashboard!=null){dashboard.data(d);showDash();}});}
+    private void receive(JSONObject d){linked=true;runOnUiThread(()->{if(!closed&&dashboard!=null){dashboard.data(d);if(qr.getVisibility()==View.VISIBLE)showDash();}});}
     private void disconnected(){linked=false;runOnUiThread(()->{if(!closed&&dashboard!=null)dashboard.offline("بانتظار الاتصال");});}
-    private void disconnect(){rememberedCode=null;linked=false;askMaps=false;try{if(connection!=null)connection.close();}catch(Exception ignored){}try{if(listener!=null)listener.close();}catch(Exception ignored){}disconnected();show("تم قطع الاتصال");}
+    private android.content.SharedPreferences carPrefs(){return getSharedPreferences("drive_car_pairing",0);}
+    private void clearCarPairing(){
+        synchronized(pairingLock){
+            pairEpoch++;
+            carPrefs().edit().remove("token").commit();
+            new android.util.AtomicFile(new File(getNoBackupFilesDir(),"drive-identity")).delete();
+        }
+    }
+    private void startServer(){
+        if(closed)return;
+        if(serverRunning){getWindow().getDecorView().postDelayed(this::startServer,250);return;}
+        serverRunning=true;host.setEnabled(false);int epoch=pairEpoch;new Thread(()->serve(epoch),"drive-car-host").start();
+    }
+    private void disconnect(){
+        linked=false;
+        if(BuildConfig.IS_CAR){clearCarPairing();try{if(connection!=null)connection.close();if(listener!=null)listener.close();}catch(Exception ignored){}disconnected();}
+        else CompanionSync.unpair(this);
+        show("تم قطع الاتصال");
+    }
+    private void phoneStatus(){
+        linked=CompanionSync.linked;
+        if(companion!=null)companion.status(CompanionSync.status,linked);
+        if(linked && setupView.getParent()!=null && !scanning && prepared){prepared=false;showHome();}
+    }
+    private void resumePhone(){
+        String code=CompanionSync.remembered(this);
+        if(code!=null)beginPhone(code);
+    }
+    private void beginPhone(String code){
+        try{CompanionSync.start(this,code);}catch(RuntimeException e){show("تعذر بدء المزامنة، افتح التطبيق وحاول مرة ثانية");}
+    }
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private GradientDrawable shape(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
     private TextView label(String value,int size,int color){TextView t=new TextView(this);t.setText(value);t.setTextSize(TypedValue.COMPLEX_UNIT_SP,size);t.setTextColor(color);t.setPadding(0,dp(5),0,dp(6));if(size>=19)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     private Button action(String value,boolean primary){Button b=new Button(this);b.setText(value);b.setTextColor(0xfff4fbfa);b.setTextSize(17);b.setAllCaps(false);b.setMinHeight(dp(52));b.setBackground(shape(primary?0xff087e80:0xff263640,12));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(9);b.setLayoutParams(p);return b;}
     private void show(String s){runOnUiThread(()->{if(!closed){status.setText(s);if(companion!=null)companion.status(s,linked);}});}
     private static String hex(byte[] b){StringBuilder s=new StringBuilder(); for(byte x:b)s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
-    private static String pin(X509Certificate c)throws Exception{return hex(MessageDigest.getInstance("SHA-256").digest(c.getEncoded()));}
+    static String pin(X509Certificate c)throws Exception{return hex(MessageDigest.getInstance("SHA-256").digest(c.getEncoded()));}
     private String ip()throws Exception{
         ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
         if(cm!=null)for(Network net:cm.getAllNetworks()){
@@ -157,23 +206,32 @@ public class MainActivity extends Activity {
             if(a instanceof Inet4Address && a.isSiteLocalAddress()) return a.getHostAddress();
         throw new IOException("No local IPv4 address");
     }
-    private void serve(){
+    private void serve(int epoch){
       try{
         show("جاري تجهيز اتصال مشفر...");
-        // This embedded head unit may not implement the hardware AndroidKeyStore.
-        // A fresh in-memory RSA identity is pinned by the QR on every pairing.
-        SessionIdentity identity=SessionIdentity.create();
+        String token;
+        boolean paired;
+        SessionIdentity identity;
+        synchronized(pairingLock){
+          if(epoch!=pairEpoch||closed)return;
+          File keyFile=new File(getNoBackupFilesDir(),"drive-identity");
+          token=carPrefs().getString("token",null);
+          paired=token!=null&&keyFile.isFile();
+          if(!paired){byte[] secret=new byte[16];new SecureRandom().nextBytes(secret);token=hex(secret);}
+          identity=SessionIdentity.open(keyFile,paired);
+        }
         SSLContext ctx=SSLContext.getInstance("TLS");ctx.init(identity.managers,null,new SecureRandom());
-        byte[] secret=new byte[16];new SecureRandom().nextBytes(secret);String token=hex(secret);
         String address=ip();
         listener=(SSLServerSocket)ctx.getServerSocketFactory().createServerSocket(PORT,4,InetAddress.getByName(address));
         listener.setEnabledProtocols(new String[]{"TLSv1.2"});listener.setSoTimeout(120000);
-        if(closed){listener.close();return;}
-        String code=address+":"+pin(identity.certificate)+":"+token;
-        showQr(code);show("امسح الرمز من هاتفك خلال دقيقتين");
-        boolean paired=false;
+        if(closed||epoch!=pairEpoch){listener.close();return;}
+        if(!paired){
+          String code=address+":"+pin(identity.certificate)+":"+token;
+          showQr(code);show("امسح الرمز من هاتفك خلال دقيقتين");
+        }else{show("بانتظار اتصال الهاتف تلقائيا");}
+        runOnUiThread(()->{host.setEnabled(true);host.setText("اقتران جديد");});
         long expire=android.os.SystemClock.elapsedRealtime()+120000;
-        while(!closed&&!listener.isClosed()&&(paired||android.os.SystemClock.elapsedRealtime()<expire)){
+        while(!closed&&epoch==pairEpoch&&!listener.isClosed()&&(paired||android.os.SystemClock.elapsedRealtime()<expire)){
           listener.setSoTimeout(paired?15000:Math.max(1000,(int)(expire-android.os.SystemClock.elapsedRealtime())));
           try(SSLSocket s=(SSLSocket)listener.accept()){
             connection=s;s.setSoTimeout(10000);s.startHandshake();
@@ -181,50 +239,34 @@ public class MainActivity extends Activity {
             byte[] expected=("PING:"+token).getBytes("UTF-8"), actual=new byte[expected.length];in.readFully(actual);
             if(!MessageDigest.isEqual(expected,actual))throw new SecurityException("Invalid pairing");
             out.writeUTF("OK");out.flush();
-            while(!closed&&!s.isClosed()){
+            while(!closed&&epoch==pairEpoch&&!s.isClosed()){
               JSONObject data=new JSONObject(in.readUTF());if(!"PONG".equals(data.optString("type")))throw new IOException("Invalid response");
-              paired=true;receive(data);show("✓ تم الاتصال المشفر");
+              if(!paired){
+                synchronized(pairingLock){
+                  if(epoch!=pairEpoch||closed)break;
+                  if(!carPrefs().edit().putString("token",token).commit())throw new IOException("Could not save pairing");
+                  paired=true;
+                }
+              }
+              receive(data);show("✓ تم الاتصال المشفر");
               runOnUiThread(()->{qr.setImageDrawable(null);qr.setVisibility(View.GONE);});
-              String command=askMaps?"MAPS":"DONE";askMaps=false;out.writeUTF(command);out.flush();
+              out.writeUTF("DONE");out.flush();
             }
           }catch(java.net.SocketTimeoutException e){if(!paired)break;}catch(Exception e){if(!paired&&android.os.SystemClock.elapsedRealtime()>=expire)break;}
           finally{connection=null;disconnected();}
         }
       }catch(Exception e){show("تعذر تجهيز الاقتران: "+e.getClass().getSimpleName()+" - "+(e.getMessage()==null?"":e.getMessage()));}
-      finally{try{if(listener!=null)listener.close();}catch(Exception ignored){};runOnUiThread(()->{if(!closed){host.setEnabled(true);connect.setEnabled(true);qr.setImageDrawable(null);qr.setVisibility(View.GONE);}});}
-    }
-    private void probe(String code){
-      if(clientRunning){rememberedCode=code;return;}clientRunning=true;
-      try{
-        String[] p=code.split(":");
-        if(p.length!=3||!p[0].matches("[0-9.]{7,15}")||!p[1].matches("[0-9a-f]{64}")||!p[2].matches("[0-9a-f]{32}"))throw new IOException("Invalid code");
-        InetAddress address=InetAddress.getByName(p[0]);if(!address.isSiteLocalAddress())throw new IOException("Local network only");
-        SSLContext ctx=SSLContext.getInstance("TLS");
-        ctx.init(null,new TrustManager[]{new X509TrustManager(){
-          public X509Certificate[] getAcceptedIssuers(){return new X509Certificate[0];}
-          public void checkClientTrusted(X509Certificate[] c,String a)throws java.security.cert.CertificateException{throw new java.security.cert.CertificateException();}
-          public void checkServerTrusted(X509Certificate[] c,String a)throws java.security.cert.CertificateException{
-            try{if(c.length<1||!pin(c[0]).equals(p[1]))throw new SecurityException();}catch(Exception e){throw new java.security.cert.CertificateException("Pairing certificate mismatch",e);}
-          }
-        }},new SecureRandom());
-        rememberedCode=code;
-        while(!closed&&active&&code.equals(rememberedCode)){
-          try(SSLSocket s=(SSLSocket)ctx.getSocketFactory().createSocket()){
-            connection=s;s.setEnabledProtocols(new String[]{"TLSv1.2"});s.connect(new InetSocketAddress(address,PORT),7000);s.setSoTimeout(10000);s.startHandshake();
-            DataOutputStream out=new DataOutputStream(s.getOutputStream());out.write(("PING:"+p[2]).getBytes("UTF-8"));out.flush();
-            DataInputStream in=new DataInputStream(s.getInputStream());if(!"OK".equals(in.readUTF()))throw new SecurityException("Not authenticated");
-            while(!closed&&active&&code.equals(rememberedCode)){
-              out.writeUTF(snapshot().toString());out.flush();String ack=in.readUTF();
-              if(!"DONE".equals(ack)&&!"MAPS".equals(ack))throw new IOException("No acknowledgement");
-              linked=true;show("✓ اتصال مباشر • يتم تحديث بيانات الهاتف");runOnUiThread(()->{connect.setEnabled(true);if(setupView.getParent()!=null&&!scanning)showHome();});
-              if("MAPS".equals(ack))runOnUiThread(()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0")).setPackage("com.google.android.apps.maps"));}catch(Exception e){show("خرائط Google غير متاحة على الهاتف");}});
-              Thread.sleep(4000);
-            }
-          }catch(Exception e){linked=false;show("انقطع الاتصال • جار اعادة المحاولة");runOnUiThread(()->connect.setEnabled(true));if(active&&code.equals(rememberedCode))Thread.sleep(3000);}
-          finally{connection=null;}
+      finally{
+        synchronized(pairingLock){
+          if(epoch==pairEpoch&&!carPrefs().contains("token"))
+              new android.util.AtomicFile(new File(getNoBackupFilesDir(),"drive-identity")).delete();
         }
-      }catch(Exception e){rememberedCode=null;show("تعذر الاتصال: "+e.getClass().getSimpleName()+" - تحقق من الشبكة والرمز");}
-      finally{clientRunning=false;runOnUiThread(()->{if(!closed){host.setEnabled(true);connect.setEnabled(true);qr.setImageDrawable(null);qr.setVisibility(View.GONE);if(active&&!scanning&&rememberedCode!=null){final String next=rememberedCode;new Thread(()->probe(next)).start();}}});}
+        try{if(listener!=null)listener.close();}catch(Exception ignored){}
+        serverRunning=false;
+        runOnUiThread(()->{if(!closed){host.setEnabled(true);host.setText("عرض رمز QR");connect.setEnabled(true);qr.setImageDrawable(null);qr.setVisibility(View.GONE);
+          if(carPrefs().contains("token"))getWindow().getDecorView().postDelayed(()->{if(!serverRunning&&carPrefs().contains("token"))startServer();},3000);
+        }});
+      }
     }
     private void showQr(String code)throws Exception{
       BitMatrix matrix=new MultiFormatWriter().encode(code,BarcodeFormat.QR_CODE,420,420);
@@ -232,7 +274,7 @@ public class MainActivity extends Activity {
       Bitmap bitmap=Bitmap.createBitmap(pixels,420,420,Bitmap.Config.ARGB_8888);
       runOnUiThread(()->{if(!closed){qr.setImageBitmap(bitmap);qr.setVisibility(View.VISIBLE);}});
     }
-    private void startScanner(){rememberedCode=null;try{if(connection!=null)connection.close();}catch(Exception ignored){}scanning=true;connect.setEnabled(false);scanPanel.setVisibility(View.VISIBLE);show("وجه كاميرا الهاتف نحو رمز QR على شاشة السيارة");if(preview.getHolder().getSurface().isValid())openCamera(preview.getHolder());}
+    private void startScanner(){scanning=true;connect.setEnabled(false);scanPanel.setVisibility(View.VISIBLE);show("وجه كاميرا الهاتف نحو رمز QR على شاشة السيارة");if(preview.getHolder().getSurface().isValid())openCamera(preview.getHolder());}
     private void openCamera(SurfaceHolder holder){
       if(camera!=null||!scanning)return;
       try{camera=Camera.open();Camera.Parameters params=camera.getParameters();if(params.getSupportedFocusModes()!=null&&params.getSupportedFocusModes().contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE))params.setFocusMode(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE);params.setPreviewFormat(android.graphics.ImageFormat.NV21);camera.setParameters(params);camera.setDisplayOrientation(90);camera.setPreviewDisplay(holder);camera.setPreviewCallback((bytes,cam)->{
@@ -243,32 +285,33 @@ public class MainActivity extends Activity {
           if(!code.matches("[0-9.]{7,15}:[0-9a-f]{64}:[0-9a-f]{32}"))return;
           working=true;scanning=false;runOnUiThread(()->{releaseCamera();scanPanel.setVisibility(View.GONE);
             new android.app.AlertDialog.Builder(this).setTitle("ربط السيارة").setMessage("هل تسمح بمشاركة بطارية الهاتف والموقع المصرح به مع السيارة التي مسحت رمزها؟")
-              .setPositiveButton("اتصال",(d,w)->{working=false;new Thread(()->probe(code)).start();})
+              .setPositiveButton("اتصال",(d,w)->{working=false;prepared=true;beginPhone(code);connect.setEnabled(true);})
               .setNegativeButton("الغاء",(d,w)->{working=false;connect.setEnabled(true);show("تم الغاء الاقتران");}).setCancelable(false).show();});
         }catch(ReaderException ignored){}
       });camera.startPreview();}catch(Exception e){releaseCamera();scanning=false;connect.setEnabled(true);scanPanel.setVisibility(View.GONE);show("تعذر فتح كاميرا الهاتف");}
     }
     private void releaseCamera(){if(camera!=null){try{camera.setPreviewCallback(null);camera.stopPreview();camera.release();}catch(Exception ignored){}camera=null;}}
-    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==21){startLocation();}if(request==22){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)startScanner();else show("يلزم السماح بالكاميرا لمسح رمز السيارة");}}
-    @Override protected void onResume(){super.onResume();active=true;startLocation();if(!BuildConfig.IS_CAR&&rememberedCode!=null&&!clientRunning){final String code=rememberedCode;new Thread(()->probe(code)).start();}}
-    @Override protected void onPause(){super.onPause();releaseCamera();if(scanning){scanning=false;scanPanel.setVisibility(View.GONE);connect.setEnabled(true);}}
-    @Override protected void onStop(){super.onStop();if(liveManager!=null){liveManager.removeUpdates(liveListener);liveManager=null;}if(!BuildConfig.IS_CAR){active=false;linked=false;if(companion!=null)companion.status("بانتظار استئناف التطبيق",false);try{if(connection!=null)connection.close();}catch(Exception ignored){}}}
-    private void startLocation(){if(BuildConfig.IS_CAR||liveManager!=null||checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return;try{liveManager=(LocationManager)getSystemService(LOCATION_SERVICE);liveManager.requestLocationUpdates(LocationManager.GPS_PROVIDER,3000,0,liveListener);}catch(Exception ignored){liveManager=null;}}
-    private JSONObject snapshot()throws Exception{
-        JSONObject data=new JSONObject();data.put("type","PONG");
-        Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if(battery!=null){int level=battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),scale=battery.getIntExtra(BatteryManager.EXTRA_SCALE,-1);
-          if(level>=0&&scale>0)data.put("battery",Math.round(level*100f/scale));
-          data.put("charging",battery.getIntExtra(BatteryManager.EXTRA_PLUGGED,0)!=0);}
-        if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED ||
-           checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){
-          try{LocationManager lm=(LocationManager)getSystemService(LOCATION_SERVICE);Location best=liveLocation;
-            for(String provider:lm.getProviders(true)){Location l=lm.getLastKnownLocation(provider);if(l!=null&&(best==null||l.getElapsedRealtimeNanos()>best.getElapsedRealtimeNanos()))best=l;}
-            if(best!=null){long age=(android.os.SystemClock.elapsedRealtimeNanos()-best.getElapsedRealtimeNanos())/1000000000L;
-              if(age>=0&&age<=120){data.put("lat",best.getLatitude());data.put("lon",best.getLongitude());data.put("ageSeconds",age);if(age<=15&&best.hasSpeed())data.put("speedKmh",best.getSpeed()*3.6);}}
-          }catch(SecurityException ignored){}
-        }
-        return data;
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(request,permissions,results);
+        if(request==21)resumePhone();
+        if(request==22){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)startScanner();else show("يلزم السماح بالكاميرا لمسح رمز السيارة");}
     }
-    @Override protected void onDestroy(){closed=true;disconnect();if(dashboard!=null)dashboard.close();if(companion!=null)companion.close();releaseCamera();try{if(listener!=null)listener.close();}catch(Exception ignored){}super.onDestroy();}
+    @Override protected void onResume(){
+        super.onResume();
+        if(!BuildConfig.IS_CAR){
+            IntentFilter filter=new IntentFilter(CompanionSync.STATUS);
+            if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(syncStatus,filter,Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(syncStatus,filter);
+            syncReceiverRegistered=true;phoneStatus();resumePhone();
+        }
+    }
+    @Override protected void onPause(){
+        super.onPause();releaseCamera();if(scanning){scanning=false;scanPanel.setVisibility(View.GONE);connect.setEnabled(true);}
+        if(syncReceiverRegistered){unregisterReceiver(syncStatus);syncReceiverRegistered=false;}
+    }
+    @Override protected void onDestroy(){
+        closed=true;if(dashboard!=null)dashboard.close();if(companion!=null)companion.close();releaseCamera();
+        try{if(connection!=null)connection.close();if(listener!=null)listener.close();}catch(Exception ignored){}
+        super.onDestroy();
+    }
 }
