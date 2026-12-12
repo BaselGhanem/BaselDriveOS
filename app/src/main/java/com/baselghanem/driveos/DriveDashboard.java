@@ -202,7 +202,7 @@ final class DriveDashboard {
         cuePanel.setVisibility(cue==null?View.GONE:View.VISIBLE);
         gauge.setVisibility(cue==null?View.VISIBLE:View.GONE);
         gpsSource.setVisibility(cue==null?View.VISIBLE:View.GONE);
-        if(cue==null)return;
+        if(cue==null){cueArrow.update(null);return;}
         cueArrow.update(cue.direction);
         cueText.setText(cue.label());
         double speed=latest.optDouble("speedKmh",Double.NaN);
@@ -214,7 +214,15 @@ final class DriveDashboard {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private TurnCue.Direction direction;
         TurnArrow(Context context){super(context);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
-        void update(TurnCue.Direction d){if(direction!=d){direction=d;invalidate();}}
+        void update(TurnCue.Direction d){
+            if(direction==d)return;
+            direction=d;animate().cancel();setAlpha(1f);setTranslationY(0f);invalidate();
+            if(d==null||!isShown())return;
+            if(android.os.Build.VERSION.SDK_INT>=26&&!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+            setAlpha(.80f);setTranslationY(4f*getResources().getDisplayMetrics().density);
+            animate().alpha(1f).translationY(0f).setDuration(190)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
         @Override protected void onDraw(Canvas c){
             if(direction==null)return;
             float z=Math.min(getWidth(),getHeight())*.8f;

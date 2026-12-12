@@ -60,3 +60,8 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 - Keep real phone speed visible during a maneuver. The remaining card replaces the phone-location status card and shows ETA/remaining only when the navigation text explicitly labels it. No traffic database, speed-limit lookup or camera alert source has been added.
 - Add persistent volume controls, second-by-second clock, Arabic month names such as ديسمبر, compact battery glyph and weather glyphs based on the existing weather feed's code and daylight flag.
 - 0.4.5 is car-only. Reuses the 0.4.4 car permission profile, the established signing certificate and the existing Companion 0.4.3. Parser fixtures and launcher/manifest checks passed; visual behavior remains unverified on physical hardware.
+
+## 0.4.6-test
+- Larger, responsive pairing QR with a higher-resolution QR bitmap; payload, quiet zone and pairing behavior unchanged.
+- Short, non-looping arrival animation only when a recognized maneuver changes. Honors Android's disabled-animation setting; repeated snapshots and distance changes do not replay it.
+- ETA remains limited to what Companion receives from the Google Maps navigation notification. No paid road data or location scraping added.

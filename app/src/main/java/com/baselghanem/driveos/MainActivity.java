@@ -88,8 +88,13 @@ public class MainActivity extends Activity {
         card.addView(label("02  /  الاقتران الامن",19,0xff73ddd4));
         card.addView(label(BuildConfig.IS_CAR?"اضغط عرض رمز QR، ثم افتح Companion على هاتفك وامسح الرمز بكاميرا الهاتف.":"على شاشة السيارة اضغط عرض رمز QR، ثم اضغط مسح الرمز هنا ووجه الكاميرا نحو الشاشة.",17,0xffd8e5ed));
         host=action("عرض رمز QR",true);card.addView(host);
-        qr=new ImageView(this);qr.setAdjustViewBounds(true);qr.setVisibility(View.GONE);
-        LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(dp(wide?160:210),dp(wide?160:210));qp.gravity=android.view.Gravity.CENTER_HORIZONTAL;card.addView(qr,qp);
+        qr=new ImageView(this);qr.setScaleType(ImageView.ScaleType.FIT_CENTER);qr.setVisibility(View.GONE);
+        qr.setContentDescription("رمز QR لربط الهاتف بالسيارة");
+        android.content.res.Configuration screen=getResources().getConfiguration();
+        int panelWidth=wide?Math.round(screen.screenWidthDp*.50f)-58:screen.screenWidthDp-82;
+        int qrSide=Math.max(120,Math.min(360,Math.min(panelWidth,screen.screenHeightDp-155)));
+        LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(dp(qrSide),dp(qrSide));
+        qp.gravity=android.view.Gravity.CENTER_HORIZONTAL;qp.topMargin=dp(8);qp.bottomMargin=dp(8);card.addView(qr,qp);
         connect=action("مسح رمز السيارة",true);card.addView(connect);
         scanPanel=new LinearLayout(this);scanPanel.setOrientation(LinearLayout.VERTICAL);scanPanel.setVisibility(View.GONE);card.addView(scanPanel);
         preview=new SurfaceView(this);scanPanel.addView(preview,new LinearLayout.LayoutParams(-1,dp(240)));
@@ -271,9 +276,10 @@ public class MainActivity extends Activity {
       }
     }
     private void showQr(String code)throws Exception{
-      BitMatrix matrix=new MultiFormatWriter().encode(code,BarcodeFormat.QR_CODE,420,420);
-      int[] pixels=new int[420*420];for(int y=0;y<420;y++)for(int x=0;x<420;x++)pixels[y*420+x]=matrix.get(x,y)?0xff000000:0xffffffff;
-      Bitmap bitmap=Bitmap.createBitmap(pixels,420,420,Bitmap.Config.ARGB_8888);
+      final int side=768;
+      BitMatrix matrix=new MultiFormatWriter().encode(code,BarcodeFormat.QR_CODE,side,side);
+      int[] pixels=new int[side*side];for(int y=0;y<side;y++)for(int x=0;x<side;x++)pixels[y*side+x]=matrix.get(x,y)?0xff000000:0xffffffff;
+      Bitmap bitmap=Bitmap.createBitmap(pixels,side,side,Bitmap.Config.ARGB_8888);
       runOnUiThread(()->{if(!closed){qr.setImageBitmap(bitmap);qr.setVisibility(View.VISIBLE);}});
     }
     private void startScanner(){scanning=true;connect.setEnabled(false);scanPanel.setVisibility(View.VISIBLE);show("وجه كاميرا الهاتف نحو رمز QR على شاشة السيارة");if(preview.getHolder().getSurface().isValid())openCamera(preview.getHolder());}

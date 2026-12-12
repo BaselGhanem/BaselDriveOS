@@ -6,7 +6,7 @@ android {
  buildFeatures { buildConfig true }
  flavorDimensions 'device'
  productFlavors {
-  automotive { dimension 'device'; versionCode 11; versionName '0.4.5-test'; applicationIdSuffix '.automotive'; buildConfigField 'boolean', 'IS_CAR', 'true'; resValue 'string', 'app_name', 'BASEL DRIVE OS' }
+  automotive { dimension 'device'; versionCode 12; versionName '0.4.6-test'; applicationIdSuffix '.automotive'; buildConfigField 'boolean', 'IS_CAR', 'true'; resValue 'string', 'app_name', 'BASEL DRIVE OS' }
   companion { dimension 'device'; applicationIdSuffix '.companion'; buildConfigField 'boolean', 'IS_CAR', 'false'; resValue 'string', 'app_name', 'BASEL DRIVE Companion' }
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
