@@ -1,3 +1,8 @@
+## 0.5.5-test - Saved pairing recovery
+
+- Keep the existing pairing credentials across IP changes and retry automatically. Recover the car address via authenticated local discovery, then enforce the existing TLS fingerprint before sending any data.
+- Both APKs are required for IP recovery; no new pairing permissions.
+
 ## 0.4.0-test
 - Native cockpit and Companion dashboards, bundled Almarai, original vehicle artwork, real connection and battery indicators, GPS gauge, audio control, Sakina shortcut where installed, and existing signed updater.
 

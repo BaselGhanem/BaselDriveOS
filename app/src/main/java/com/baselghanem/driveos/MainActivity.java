@@ -226,6 +226,7 @@ public class MainActivity extends Activity {
         throw new IOException("No local IPv4 address");
     }
     private void serve(int epoch){
+      DatagramSocket discovery=null;
       try{
         show("جاري تجهيز اتصال مشفر...");
         String token;
@@ -240,19 +241,22 @@ public class MainActivity extends Activity {
           identity=SessionIdentity.open(keyFile,paired);
         }
         SSLContext ctx=SSLContext.getInstance("TLS");ctx.init(identity.managers,null,new SecureRandom());
-        String address=ip();
-        listener=(SSLServerSocket)ctx.getServerSocketFactory().createServerSocket(PORT,4,InetAddress.getByName(address));
+        String address=paired?null:ip();
+        listener=(SSLServerSocket)ctx.getServerSocketFactory().createServerSocket(PORT,4);
         listener.setEnabledProtocols(new String[]{"TLSv1.2"});listener.setSoTimeout(120000);
         if(closed||epoch!=pairEpoch){listener.close();return;}
         if(!paired){
           String code=address+":"+pin(identity.certificate)+":"+token;
           showQr(code);show("امسح الرمز من هاتفك خلال دقيقتين");
         }else{show("بانتظار اتصال الهاتف تلقائيا");}
+        try{discovery=PairDiscovery.responder(()->!closed&&epoch==pairEpoch?carPrefs().getString("token",null):null);}
+        catch(IOException ignored){/* Saved IPv4 over TLS still works. */}
         runOnUiThread(()->{host.setEnabled(true);host.setText("اقتران جديد");});
         long expire=android.os.SystemClock.elapsedRealtime()+120000;
         while(!closed&&epoch==pairEpoch&&!listener.isClosed()&&(paired||android.os.SystemClock.elapsedRealtime()<expire)){
           listener.setSoTimeout(paired?15000:Math.max(1000,(int)(expire-android.os.SystemClock.elapsedRealtime())));
           try(SSLSocket s=(SSLSocket)listener.accept()){
+            if(!PairDiscovery.local(s.getInetAddress()))continue;
             connection=s;s.setSoTimeout(10000);s.startHandshake();
             DataInputStream in=new DataInputStream(s.getInputStream());DataOutputStream out=new DataOutputStream(s.getOutputStream());
             byte[] expected=("PING:"+token).getBytes("UTF-8"), actual=new byte[expected.length];in.readFully(actual);
@@ -280,6 +284,7 @@ public class MainActivity extends Activity {
         }
       }catch(Exception e){show("تعذر تجهيز الاقتران: "+e.getClass().getSimpleName()+" - "+(e.getMessage()==null?"":e.getMessage()));}
       finally{
+        if(discovery!=null)discovery.close();
         synchronized(pairingLock){
           if(epoch==pairEpoch&&!carPrefs().contains("token"))
               new android.util.AtomicFile(new File(getNoBackupFilesDir(),"drive-identity")).delete();

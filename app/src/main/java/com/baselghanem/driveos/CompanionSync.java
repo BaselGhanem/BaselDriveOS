@@ -78,7 +78,7 @@ public final class CompanionSync extends Service {
         alive=true;
         if(!candidate.equals(code)){code=candidate;closeSocket();}
         if(!running){running=true;worker=new Thread(this::loop,"drive-companion-sync");worker.start();}
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
     private boolean hasLocation(){
         return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED||
@@ -124,14 +124,22 @@ public final class CompanionSync extends Service {
         super.onDestroy();
     }
     private void loop(){
-        String saved=null;
+        String saved=null, previousCode=null;
+        InetAddress recovered=null;
+        boolean rediscover=false;
         try{
           while(alive){
             final String now=code;if(now==null)return;
             String[] p=now.split(":");
+            if(!now.equals(previousCode)){previousCode=now;recovered=null;rediscover=false;}
             try{
-              InetAddress address=InetAddress.getByName(p[0]);
-              if(!address.isSiteLocalAddress())throw new IOException("Local network only");
+              if(rediscover){
+                InetAddress found=PairDiscovery.find(p[2]);
+                if(found!=null)recovered=found;
+              }
+              InetAddress address=recovered!=null?recovered:InetAddress.getByName(p[0]);
+              if(!PairDiscovery.local(address))throw new IOException("Local network only");
+              final String activeAddress=address.getHostAddress()+":"+p[1]+":"+p[2];
               SSLContext ctx=SSLContext.getInstance("TLS");
               ctx.init(null,new TrustManager[]{new X509TrustManager(){
                 public X509Certificate[] getAcceptedIssuers(){return new X509Certificate[0];}
@@ -152,10 +160,10 @@ public final class CompanionSync extends Service {
                   out.writeUTF(snapshot().toString());out.flush();String ack=in.readUTF();
                   boolean destination="NAV_HOME".equals(ack)||"NAV_WORK".equals(ack);
                   if(!"DONE".equals(ack)&&!"MAPS".equals(ack)&&!destination)throw new IOException("No acknowledgement");
-                  if(!now.equals(saved)){
+                  if(!activeAddress.equals(saved)){
                     synchronized(PAIR_LOCK){
                       if(!alive||ownGeneration!=generation||!now.equals(code))break;
-                      getSharedPreferences("drive_options",0).edit().putString("paired_car",now).apply();saved=now;
+                      getSharedPreferences("drive_options",0).edit().putString("paired_car",activeAddress).apply();saved=activeAddress;
                     }
                   }
                   if(destination){
@@ -167,6 +175,7 @@ public final class CompanionSync extends Service {
                       resultUntil=SystemClock.elapsedRealtime()+8500;
                     });
                   }
+                  rediscover=false;
                   report("✓ اتصال مباشر • مزامنة مستمرة",true);
                   Thread.sleep(2500);
                 }
@@ -174,6 +183,7 @@ public final class CompanionSync extends Service {
             }catch(InterruptedException stop){break;}
             catch(Exception retry){
               if(!alive)break;
+              recovered=null;rediscover=true;
               report("بانتظار شاشة السيارة • جار اعادة الاتصال",false);
               Thread.sleep(2000);
             }finally{socket=null;}
