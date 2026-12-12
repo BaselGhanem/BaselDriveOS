@@ -37,7 +37,7 @@ final class CompanionDashboard {
     };
 
     CompanionDashboard(Activity a,Runnable pairing,Runnable permissions,Runnable diagnostics,
-                       Runnable update,Runnable disconnect,Runnable mapsAccess) {
+                       Runnable update,Runnable disconnect,Runnable mapsAccess,Runnable destinations) {
         this.a=a;
         Typeface font;
         try { font=Typeface.createFromAsset(a.getAssets(),"Almarai-Regular.ttf"); }
@@ -107,6 +107,12 @@ final class CompanionDashboard {
         pOpen.setMargins(0,0,dp(14),dp(13));
         hero.addView(open,pOpen);
         open.setOnClickListener(v->pairing.run());
+
+        TextView shortcuts=text("البيت والشغل  ‹",16,WHITE,true);
+        shortcuts.setGravity(Gravity.CENTER);
+        shortcuts.setBackground(new RippleDrawable(ColorStateList.valueOf(0x334de8d6),outline(0xff133337,0xff327a7b,14),null));
+        LinearLayout.LayoutParams destParams=new LinearLayout.LayoutParams(-1,dp(48));destParams.topMargin=dp(11);
+        body.addView(shortcuts,destParams);shortcuts.setOnClickListener(v->destinations.run());
 
         LinearLayout metrics=row();
         append(body,metrics,11);

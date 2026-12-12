@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 : "${BUILD_TOOLS:?}" "${ANDROID_JAR:?}" "${ZXING_JAR:?}" "${KEYSTORE:?}" "${KEYSTORE_PASSWORD:?}"
 w="$(mktemp -d)";trap 'rm -rf "$w"' EXIT
 for flavor in "${@:-automotive}"; do
- iscar=false;name="BASEL DRIVE Companion";label=Companion;version=0.4.3-test;code=9
- if [[ "$flavor" == automotive ]]; then iscar=true;name='BASEL DRIVE OS';label=Automotive;version=0.5.1-test;code=17; fi
+ iscar=false;name="BASEL DRIVE Companion";label=Companion;version=0.5.2-test;code=10
+ if [[ "$flavor" == automotive ]]; then iscar=true;name='BASEL DRIVE OS';label=Automotive;version=0.5.2-test;code=18; fi
  out="downloads/$version";mkdir -p "$out"
  q="$w/$flavor";mkdir -p "$q/classes" "$q/dex" "$q/res/values"
  printf 'package com.baselghanem.driveos; public final class BuildConfig {public static final boolean IS_CAR=%s; public static final String VERSION_NAME="%s";}\n' "$iscar" "$version" > "$q/BuildConfig.java"
@@ -31,11 +31,11 @@ for flavor in "${@:-automotive}"; do
  "$BUILD_TOOLS/dexdump" "$q/dex/classes.dex" > "$q/dex.txt"
  classes=(MainActivity UpdateProvider)
  if [[ "$iscar" == true ]]; then
-  if grep -Eq 'NotificationListenerService|BIND_NOTIFICATION_LISTENER_SERVICE|ACCESS_(FINE|COARSE)_LOCATION|permission.CAMERA|permission.FOREGROUND_SERVICE|CompanionSync|MapsNavigation' "$q/manifest.txt"; then
+  if grep -Eq 'NotificationListenerService|BIND_NOTIFICATION_LISTENER_SERVICE|ACCESS_(FINE|COARSE)_LOCATION|permission.CAMERA|permission.FOREGROUND_SERVICE|POST_NOTIFICATIONS|CompanionSync|MapsNavigation|DestinationLaunchActivity' "$q/manifest.txt"; then
    echo "Unexpected phone permission or service in automotive package" >&2; exit 1
   fi
  else
-  classes+=(CompanionSync MapsNavigation)
+  classes+=(CompanionSync MapsNavigation DestinationLaunchActivity)
  fi
  for clazz in "${classes[@]}"; do
   grep -Fq '="com.baselghanem.driveos.'"$clazz"'"' "$q/manifest.txt"

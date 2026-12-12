@@ -28,6 +28,8 @@ public final class CompanionSync extends Service {
     private Thread worker;
     private JSONArray apps;
     private long appsAt;
+    private volatile String destinationResult="";
+    private volatile long resultUntil;
     static volatile String status="بانتظار الاقتران";
     static volatile boolean linked;
     private static final Object PAIR_LOCK=new Object();
@@ -49,6 +51,7 @@ public final class CompanionSync extends Service {
     }
     static void unpair(Context c){
         synchronized(PAIR_LOCK){generation++;forget(c);}
+        PhoneDestinations.cancel(c);
         c.stopService(new Intent(c,CompanionSync.class));
     }
     static String remembered(Context c){return c.getSharedPreferences("drive_options",0).getString("paired_car",null);}
@@ -117,7 +120,7 @@ public final class CompanionSync extends Service {
         stopSelf();
     }
     @Override public void onDestroy(){
-        alive=false;code=null;closeSocket();if(worker!=null)worker.interrupt();stopLocation();report("بانتظار الاتصال",false);
+        alive=false;code=null;closeSocket();if(worker!=null)worker.interrupt();stopLocation();PhoneDestinations.cancel(this);report("بانتظار الاتصال",false);
         super.onDestroy();
     }
     private void loop(){
@@ -147,12 +150,22 @@ public final class CompanionSync extends Service {
                 if(!"OK".equals(in.readUTF()))throw new IOException("Not authenticated");
                 while(alive&&now.equals(code)){
                   out.writeUTF(snapshot().toString());out.flush();String ack=in.readUTF();
-                  if(!"DONE".equals(ack)&&!"MAPS".equals(ack))throw new IOException("No acknowledgement");
+                  boolean destination="NAV_HOME".equals(ack)||"NAV_WORK".equals(ack);
+                  if(!"DONE".equals(ack)&&!"MAPS".equals(ack)&&!destination)throw new IOException("No acknowledgement");
                   if(!now.equals(saved)){
                     synchronized(PAIR_LOCK){
                       if(!alive||ownGeneration!=generation||!now.equals(code))break;
                       getSharedPreferences("drive_options",0).edit().putString("paired_car",now).apply();saved=now;
                     }
+                  }
+                  if(destination){
+                    String slot="NAV_HOME".equals(ack)?"home":"work";
+                    final int acceptedGeneration=ownGeneration;
+                    new Handler(Looper.getMainLooper()).post(()->{
+                      if(!alive||!now.equals(code)||acceptedGeneration!=ownGeneration||s!=socket)return;
+                      destinationResult=PhoneDestinations.launch(this,slot);
+                      resultUntil=SystemClock.elapsedRealtime()+8500;
+                    });
                   }
                   report("✓ اتصال مباشر • مزامنة مستمرة",true);
                   Thread.sleep(2500);
@@ -198,9 +211,15 @@ public final class CompanionSync extends Service {
             }
         }
         boolean nav=MapsNavigation.allowed(this);
-        d.put("navAccess",nav);
+        d.put("navAccess",nav);d.put("destProtocol",true);
+        d.put("hasHome",PhoneDestinations.has(this,"home"));d.put("hasWork",PhoneDestinations.has(this,"work"));
+        if(SystemClock.elapsedRealtime()<resultUntil)d.put("destResult",destinationResult);
         String[] route=nav?MapsNavigation.read():null;
-        if(route!=null){d.put("navTitle",route[0]);d.put("navDetail",route[1]);}
+        d.put("navActive",route!=null);
+        if(route!=null){
+            PhoneDestinations.cancel(this);
+            d.put("navTitle",route[0]);d.put("navDetail",route[1]);
+        }
         if(getSharedPreferences("drive_options",0).getBoolean("share_apps",false))d.put("phoneApps",apps());
         return d;
     }

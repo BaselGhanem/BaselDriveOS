@@ -33,6 +33,13 @@ final class DriveDashboard {
     private WeatherGlyph weatherGlyph;
     private DriveLiveContext live;
     private JSONObject latest=new JSONObject();
+    private final TripGate trips=new TripGate();
+    private final TravelPrayer travelPrayer;
+    private final LinearLayout shortcuts;
+    private final TextView homeRoute,workRoute,shortcutNote;
+    private boolean phoneOnline;
+    private long requestAt;
+    private String requestSlot="";
     private final SimpleDateFormat clockFmt=new SimpleDateFormat("HH:mm:ss",Locale.US);
     private final SimpleDateFormat dateFmt=localDate();
     private static SimpleDateFormat localDate(){
@@ -41,7 +48,7 @@ final class DriveDashboard {
         return new SimpleDateFormat("EEEE، d MMMM",symbols);
     }
 
-    DriveDashboard(Activity a,Runnable setup,Runnable update,Runnable maps,Runnable disconnect){
+    DriveDashboard(Activity a,Runnable setup,Runnable update,Runnable maps,Runnable disconnect,java.util.function.Consumer<String> go){
         this.a=a;
         int w=a.getResources().getConfiguration().screenWidthDp;
         int h=a.getResources().getConfiguration().screenHeightDp;
@@ -122,7 +129,21 @@ final class DriveDashboard {
         navTitle=text("لا توجد رحلة نشطة",24,WHITE,true);navTitle.setMaxLines(2);hero.addView(navTitle);
         navDetail=text("ابدأ الرحلة على Google Maps",14,MUTED,false);navDetail.setMaxLines(3);hero.addView(navDetail);
         hero.setOnClickListener(v->navigation());
-        center.addView(hero,wide?new LinearLayout.LayoutParams(-1,0,1.1f):new LinearLayout.LayoutParams(-1,-2));
+        shortcuts=column();shortcuts.setGravity(Gravity.CENTER_VERTICAL);shortcuts.setVisibility(View.GONE);
+        LinearLayout places=row();places.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        homeRoute=button("⌂  البيت",()->requestShortcut("home",go),true);
+        workRoute=button("▤  الشغل",()->requestShortcut("work",go),false);
+        LinearLayout.LayoutParams leftPlace=new LinearLayout.LayoutParams(0,dp(42),1);leftPlace.leftMargin=dp(6);
+        places.addView(homeRoute,leftPlace);places.addView(workRoute,new LinearLayout.LayoutParams(0,dp(42),1));
+        shortcuts.addView(places,new LinearLayout.LayoutParams(-1,-2));
+        shortcutNote=text("",12,MUTED,false);shortcutNote.setMaxLines(2);shortcuts.addView(shortcutNote);
+        hero.addView(shortcuts,new LinearLayout.LayoutParams(-1,-2));
+        travelPrayer=new TravelPrayer(a,scale);
+        FrameLayout motionHero=new FrameLayout(a);
+        FrameLayout.LayoutParams heroBox=new FrameLayout.LayoutParams(-1,wide?-1:-2);
+        motionHero.addView(hero,heroBox);
+        motionHero.addView(travelPrayer.view(),new FrameLayout.LayoutParams(-1,-1));
+        center.addView(motionHero,wide?new LinearLayout.LayoutParams(-1,0,1.1f):new LinearLayout.LayoutParams(-1,-2));
 
         LinearLayout quick=row();LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-1,dp(67));qp.topMargin=dp(10);
         center.addView(quick,qp);
@@ -169,7 +190,7 @@ final class DriveDashboard {
                 CockpitMotion.enter(right,7,90);
             }
             public void onViewDetachedFromWindow(View v){
-                CockpitMotion.reset(header,rail,scenic,center,right);
+                CockpitMotion.reset(header,rail,scenic,center,right);travelPrayer.hide();
             }
         });
         live=new DriveLiveContext(a,this::refreshLive);
@@ -183,13 +204,14 @@ final class DriveDashboard {
         root.postDelayed(this,1000-System.currentTimeMillis()%1000);
     }};
     View view(){return root;}
-    void close(){root.removeCallbacks(tick);if(live!=null)live.stop();}
+    void close(){travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
+        trips.lost();phoneOnline=false;requestSlot="";travelPrayer.hide();shortcuts.setVisibility(View.GONE);
         latest=new JSONObject();state.setText("○  "+status);state.setTextColor(0xffffd298);battery.setText("—%");batteryGlyph.update(-1,false);
         tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");gauge.update(Double.NaN);navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null);
     }
     void data(JSONObject d){
-        latest=d; state.setText("●  مزامنة مباشرة");state.setTextColor(TEAL);
+        latest=d;phoneOnline=true; state.setText("●  مزامنة مباشرة");state.setTextColor(TEAL);
         int p=d.optInt("battery",-1);battery.setText(p>=0&&p<=100?p+"%":"—%");
         batteryGlyph.update(p,d.optBoolean("charging"));
         if(d.has("lat")&&d.has("lon")&&live!=null&&d.optLong("ageSeconds",Long.MAX_VALUE)<=60)
@@ -209,7 +231,15 @@ final class DriveDashboard {
         String detail=latest.optString("navDetail","");
         TurnCue.Trip trip=TurnCue.trip(n,detail);
         TurnCue cue=TurnCue.read(n,detail);
-        boolean active=!n.isEmpty()||!detail.isEmpty();
+        boolean detected=latest.optBoolean("navActive",!n.isEmpty()||!detail.isEmpty());
+        boolean started=trips.observe(detected,android.os.SystemClock.elapsedRealtime());
+        boolean active=trips.active();
+        if(started){
+            requestSlot="";
+            travelPrayer.show();
+        }
+        if(!active)travelPrayer.hide();
+        updateShortcuts(active);
         tripTitle.setText(!trip.eta.isEmpty()?"الوصول  "+trip.eta:!trip.remaining.isEmpty()?trip.remaining:active?"ما وصل وقت الوصول":"ما في رحلة نشطة");
         String remaining=trip.remaining;
         if(remaining.isEmpty()&&!trip.eta.isEmpty()){
@@ -224,6 +254,40 @@ final class DriveDashboard {
         if(TurnCue.arrivalOnly(detail))navDetail.setText("");
         else navDetail.setText(detail.isEmpty()?(active?"من خرائط Google":latest.optBoolean("navAccess")?"ابدأ رحلة في خرائط Google على الهاتف":"من Companion، فعل ارشادات الخرائط"):detail);
         showCue(cue,TurnCue.following(n,detail));
+    }
+    private void requestShortcut(String slot,java.util.function.Consumer<String> go){
+        if(!phoneOnline||trips.active()||!latest.optBoolean("destProtocol")||!latest.optBoolean("navAccess"))return;
+        if(!latest.optBoolean("home".equals(slot)?"hasHome":"hasWork")){
+            Toast.makeText(a,"احفظ عنوان "+("home".equals(slot)?"البيت":"الشغل")+" في Companion اول مرة",Toast.LENGTH_SHORT).show();return;
+        }
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(now-requestAt<3100&&requestAt!=0)return;
+        requestAt=now;requestSlot=slot;
+        go.accept(slot);shortcutNote.setText("عم ينوصل طلب الملاحة للتلفون");
+    }
+    private void updateShortcuts(boolean active){
+        shortcuts.setVisibility(phoneOnline&&!active?View.VISIBLE:View.GONE);
+        if(!phoneOnline||active)return;
+        boolean supported=latest.optBoolean("destProtocol"),access=latest.optBoolean("navAccess");
+        homeRoute.setEnabled(supported&&access);workRoute.setEnabled(supported&&access);
+        homeRoute.setAlpha(supported&&access&&latest.optBoolean("hasHome")?1f:.55f);
+        workRoute.setAlpha(supported&&access&&latest.optBoolean("hasWork")?1f:.55f);
+        String note= !supported?"حدث Companion للربط":!access?"فعل ارشادات Google Maps من Companion":
+            !latest.optBoolean("hasHome")||!latest.optBoolean("hasWork")?"احفظ العناوين مرة واحدة على التلفون":"الوجهات محفوظة على التلفون";
+        if(!requestSlot.isEmpty()){
+            switch(latest.optString("destResult")){
+                case "confirm":note="اكبس على اشعار الملاحة بالتلفون";break;
+                case "opened":note="انفتحت خرائط Google على التلفون";break;
+                case "foreground":note="افتح Companion او اسمح باشعار الملاحة";break;
+                case "no_maps":note="تعذر فتح خرائط Google على التلفون";break;
+                case "active":note="في رحلة ملاحة جارية";break;
+                case "missing":note="هالعنوان بعده مش محفوظ";break;
+                case "access":note="فعل ارشادات الخرائط على التلفون";break;
+                default:if(android.os.SystemClock.elapsedRealtime()-requestAt<6700)note="عم ينوصل طلب الملاحة للتلفون";else requestSlot="";
+            }
+            if(android.os.SystemClock.elapsedRealtime()-requestAt>12000)requestSlot="";
+        }
+        shortcutNote.setText(note);
     }
     private void showCue(TurnCue cue,TurnCue following){
         cuePanel.setVisibility(cue==null?View.GONE:View.VISIBLE);

@@ -87,3 +87,8 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 ## 0.5.1-test
 - Draws the maneuver contour itself from the start, then builds both arrowhead wings. Holds the built shape before a gentle reset. No moving highlight painted over a static arrow. Near and immediate maneuvers keep an underlying steady reference.
 - Timings, parser and signed APK verified. Physical head-unit testing not performed.
+
+## 0.5.2-test
+- Home and Work are configured from an exact address or pin on the phone. Only availability flags travel over the paired TLS link. On-device shortcuts are hidden during an active trip; foreground Companion opens Google Maps, background Companion uses an optional time-limited confirmation notification. No Google account data extraction.
+- A nonmodal, ornate Thuluth-titled riding prayer card appears once on an idle-to-active trip transition without covering the turn, speed, or ETA.
+- Signed APKs and trip/destination test cases pass; physical car/phone testing is pending.
