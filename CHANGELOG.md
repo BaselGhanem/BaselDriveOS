@@ -79,3 +79,7 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 ## 0.4.9-test
 - Automotive Motion Cockpit: animated schematic exit card, legible maneuver distance, staggered dashboard panels, button and dialog transitions, setup entrance and smooth speed arc. An unqualified exit never highlights either branch. Fullscreen, ETA and the phone build are unchanged.
 - Signed Automotive APK built and verified; parser fixtures passed. Physical head-unit rendering has not been tested.
+
+## 0.5.0-test
+- Continuous path-tracing motion on each maneuver, with a legible static direction under the moving trace. No flashing. Green at distance, amber from 120 m and red at 25 m or on an explicit “now” cue. Straight stays green.
+- The car shows a compact second maneuver only when the notification provides an explicit “then” instruction. Companion, immersive mode and ETA remain unchanged. Signed build and parser tests passed; actual car screen not yet tested.

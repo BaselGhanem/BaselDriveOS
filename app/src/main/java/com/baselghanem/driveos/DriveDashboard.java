@@ -26,7 +26,7 @@ final class DriveDashboard {
     private final Gauge gauge;
     private final FrameLayout cuePanel;
     private final TurnArrow cueArrow;
-    private final TextView cueCaption,cueText,cueDistance,cueSpeed,gpsSource;
+    private final TextView cueCaption,cueText,cueDistance,cueSpeed,cueNext,gpsSource;
     private TurnCue.Direction previousDirection;
     private TextView clock,date,battery,state,tripTitle,tripDetail,weatherTitle,weatherDetail,prayerTitle,prayerDetail,navTitle,navDetail;
     private BatteryGlyph batteryGlyph;
@@ -108,6 +108,8 @@ final class DriveDashboard {
         cueText=text("",27,WHITE,true);cueText.setGravity(Gravity.CENTER);cueText.setMaxLines(1);cueStack.addView(cueText);
         cueDistance=text("",25,TEAL,true);cueDistance.setGravity(Gravity.CENTER);cueDistance.setMaxLines(1);cueStack.addView(cueDistance);
         cueSpeed=text("",15,MUTED,true);cueSpeed.setGravity(Gravity.CENTER);cueSpeed.setMaxLines(1);cueStack.addView(cueSpeed);
+        cueNext=text("",14,0xffc3dfdf,true);cueNext.setGravity(Gravity.CENTER);cueNext.setMaxLines(1);
+        cueNext.setEllipsize(android.text.TextUtils.TruncateAt.END);cueNext.setVisibility(View.GONE);cueStack.addView(cueNext);
         visual.addView(cuePanel,new FrameLayout.LayoutParams(-1,-1));cuePanel.setVisibility(View.GONE);
         scenic.addView(visual,new LinearLayout.LayoutParams(-1,0,1));
         cardAction(scenic,"⌖   الملاحة المباشرة",this::navigation,dp(60),true);
@@ -184,7 +186,7 @@ final class DriveDashboard {
     void close(){root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
         latest=new JSONObject();state.setText("○  "+status);state.setTextColor(0xffffd298);battery.setText("—%");batteryGlyph.update(-1,false);
-        tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");gauge.update(Double.NaN);navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");showCue(null);
+        tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");gauge.update(Double.NaN);navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null);
     }
     void data(JSONObject d){
         latest=d; state.setText("●  مزامنة مباشرة");state.setTextColor(TEAL);
@@ -221,145 +223,149 @@ final class DriveDashboard {
         tripDetail.setText(info.isEmpty()?(active?"المعلومات بتظهر عند توفرها":"ابدأ رحلة على الهاتف"):info);
         if(TurnCue.arrivalOnly(detail))navDetail.setText("");
         else navDetail.setText(detail.isEmpty()?(active?"من خرائط Google":latest.optBoolean("navAccess")?"ابدأ رحلة في خرائط Google على الهاتف":"من Companion، فعل ارشادات الخرائط"):detail);
-        showCue(cue);
+        showCue(cue,TurnCue.following(n,detail));
     }
-    private void showCue(TurnCue cue){
+    private void showCue(TurnCue cue,TurnCue following){
         cuePanel.setVisibility(cue==null?View.GONE:View.VISIBLE);
         gauge.setVisibility(cue==null?View.VISIBLE:View.GONE);
         gpsSource.setVisibility(cue==null?View.VISIBLE:View.GONE);
-        if(cue==null){cueArrow.update(null,false);previousDirection=null;return;}
-        boolean near=cue.isNear();
+        if(cue==null){cueArrow.update(null,TurnCue.Stage.NORMAL);cueNext.setVisibility(View.GONE);previousDirection=null;return;}
+        TurnCue.Stage stage=cue.stage();
+        boolean now=stage==TurnCue.Stage.NOW,near=stage==TurnCue.Stage.NEAR;
         TurnCue.Direction direction=cue.direction;
         boolean isExit=direction==TurnCue.Direction.EXIT||direction==TurnCue.Direction.EXIT_LEFT||direction==TurnCue.Direction.EXIT_RIGHT;
-        cueCaption.setText(near?(isExit?"المخرج قرب":"اللفة قربت"):(isExit?"المخرج الجاي":"اللفة الجاية"));
+        cueCaption.setText(now?(isExit?"المخرج هلق":"المناورة هلق"):
+            near?(isExit?"المخرج قرب":"اللفة قربت"):(isExit?"المخرج الجاي":"المناورة الجاية"));
+        int accent=TurnArrow.accent(stage);
+        cueCaption.setTextColor(stage==TurnCue.Stage.NORMAL?MUTED:accent);
+        cueDistance.setTextColor(accent);
+        cueArrow.update(direction,stage);
         if(previousDirection!=direction){
             CockpitMotion.enter(cueText,4,0);
             previousDirection=direction;
         }
         cueCaption.setTextColor(near?0xffffcc74:MUTED);
         cueDistance.setTextColor(near?0xffffcc74:TEAL);
-        cueArrow.update(cue.direction,near);
         cueText.setText(cue.label());
         double speed=latest.optDouble("speedKmh",Double.NaN);
         cueSpeed.setText("السرعة  "+(Double.isNaN(speed)||Double.isInfinite(speed)||speed<0?"—":Math.round(speed)+" كم/س"));
-        cueDistance.setText(cue.distance.isEmpty()?"":"بعد "+cue.distance);
+        cueDistance.setText(cue.distance.isEmpty()?"":(now?"":"بعد ")+cue.distance);
+        cueNext.setVisibility(following==null?View.GONE:View.VISIBLE);
+        if(following!=null)cueNext.setText("بعدها: "+following.label());
         cueDistance.setVisibility(cue.distance.isEmpty()?View.GONE:View.VISIBLE);
     }
     private static final class TurnArrow extends View{
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path shape=new Path();
-        private final Matrix shineMatrix=new Matrix();
-        private final Path leftBranch=new Path(),rightBranch=new Path(),approach=new Path(),traveler=new Path();
-        private final PathMeasure pathMeasure=new PathMeasure();
-        private final RadialGradient aura=new RadialGradient(0,.05f,.75f,new int[]{0x263ef3df,0x083ef3df,0x003ef3df},null,Shader.TileMode.CLAMP);
-        private LinearGradient shine;
+        private final Path route=new Path(), ghost=new Path(), tip=new Path(), trail=new Path();
+        private final PathMeasure measure=new PathMeasure();
+        private final float[] endpoint=new float[2], tangent=new float[2];
+        private final RadialGradient aura=new RadialGradient(0,.03f,.72f,
+            new int[]{0x203ef3df,0x083ef3df,0x003ef3df},null,Shader.TileMode.CLAMP);
         private TurnCue.Direction direction;
-        private boolean near;
-        private int baseColor=TEAL;
-        private static boolean motionEnabled(){return CockpitMotion.enabled();}
-        TurnArrow(Context context){
-            super(context);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            approach.moveTo(0,.35f);approach.lineTo(0,.09f);
-            leftBranch.moveTo(0,.35f);leftBranch.lineTo(0,.09f);
-            leftBranch.cubicTo(0,-.08f,-.30f,-.09f,-.40f,-.30f);
-            rightBranch.moveTo(0,.35f);rightBranch.lineTo(0,.09f);
-            rightBranch.cubicTo(0,-.08f,.30f,-.09f,.40f,-.30f);
+        private TurnCue.Stage stage=TurnCue.Stage.NORMAL;
+        private long start;
+        private float length;
+        static int accent(TurnCue.Stage stage){
+            return stage==TurnCue.Stage.NOW?0xffff6874:stage==TurnCue.Stage.NEAR?0xffffb45e:0xff55edbe;
         }
-        private void exitRoad(Canvas c,boolean moving){
-            p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShader(aura);
-            c.drawOval(-.75f,-.52f,.75f,.52f,p);p.setShader(null);
-            p.setStyle(Paint.Style.STROKE);
-            p.setColor(0xff25464e);p.setStrokeWidth(.136f);
-            c.drawPath(leftBranch,p);c.drawPath(rightBranch,p);
-            p.setColor(0xff729ca3);p.setStrokeWidth(.018f);
-            c.drawPath(leftBranch,p);c.drawPath(rightBranch,p);
-            Path confirmed=direction==TurnCue.Direction.EXIT_LEFT?leftBranch:direction==TurnCue.Direction.EXIT_RIGHT?rightBranch:approach;
-            p.setColor(baseColor);p.setStrokeWidth(.060f);c.drawPath(confirmed,p);
-            if(confirmed!=approach){
-                float side=direction==TurnCue.Direction.EXIT_LEFT?-1f:1f;
-                c.drawLine(.40f*side,-.30f,.26f*side,-.28f,p);
-                c.drawLine(.40f*side,-.30f,.40f*side,-.16f,p);
-            }
-            if(moving){
-                float phase=(android.os.SystemClock.uptimeMillis()%2200L)/2200f;
-                pathMeasure.setPath(confirmed,false);
-                float len=pathMeasure.getLength();
-                float center=len*phase;
-                traveler.rewind();
-                pathMeasure.getSegment(Math.max(0,center-len*.17f),Math.min(len,center+len*.17f),traveler,true);
-                p.setColor(near?0xffffedc8:0xffcefff7);
-                p.setAlpha(Math.round(215f*(float)Math.sin(Math.PI*phase)));
-                p.setStrokeWidth(.036f);c.drawPath(traveler,p);
-                p.setAlpha(255);
-            }
-        }
-        void update(TurnCue.Direction d,boolean nextNear){
-            if(shine==null||near!=nextNear){
-                near=nextNear;baseColor=near?0xffffcc74:TEAL;
-                int glint=near?0xffffe3aa:0xffa6fff4;
-                shine=new LinearGradient(0,-.38f,0,.38f,new int[]{baseColor,baseColor,glint,baseColor,baseColor},null,Shader.TileMode.CLAMP);
-                invalidate();
-            }
+        TurnArrow(Context c){super(c);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        void update(TurnCue.Direction d,TurnCue.Stage nextStage){
+            if(stage!=nextStage){stage=nextStage;invalidate();}
             if(direction==d)return;
-            direction=d;animate().cancel();setAlpha(1f);setTranslationY(0f);invalidate();
-            if(d==null||!isShown())return;
-            if(!motionEnabled())return;
-            setAlpha(.80f);setTranslationY(4f*getResources().getDisplayMetrics().density);
-            animate().alpha(1f).translationY(0f).setDuration(190)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+            direction=d;
+            if(d!=null)build(d);
+            start=android.os.SystemClock.uptimeMillis();invalidate();
+        }
+        private static void exitBranch(Path p,float side,boolean move){
+            if(move)p.moveTo(0,.34f);
+            p.lineTo(0,.10f);
+            p.cubicTo(0,-.07f,.28f*side,-.10f,.40f*side,-.31f);
+        }
+        private void build(TurnCue.Direction d){
+            route.rewind();ghost.rewind();tip.rewind();
+            float x=d.horizontalSide();
+            boolean arrow=true;
+            switch(d){
+                case LEFT: case RIGHT:
+                    route.moveTo(-.25f*x,.34f);route.lineTo(-.25f*x,-.06f);
+                    route.quadTo(-.25f*x,-.22f,-.08f*x,-.22f);route.lineTo(.37f*x,-.22f);break;
+                case SLIGHT_LEFT: case SLIGHT_RIGHT:
+                    route.moveTo(-.22f*x,.35f);route.lineTo(-.22f*x,.08f);
+                    route.quadTo(-.22f*x,-.04f,-.12f*x,-.12f);route.lineTo(.29f*x,-.39f);break;
+                case SHARP_LEFT: case SHARP_RIGHT:
+                    route.moveTo(-.23f*x,.36f);route.lineTo(-.23f*x,-.24f);
+                    route.quadTo(-.23f*x,-.36f,-.10f*x,-.27f);route.lineTo(.33f*x,.04f);break;
+                case KEEP_LEFT: case KEEP_RIGHT:
+                    route.moveTo(0,.35f);route.lineTo(0,.12f);
+                    route.cubicTo(0,-.06f,.27f*x,-.10f,.33f*x,-.37f);
+                    ghost.moveTo(0,.12f);ghost.lineTo(0,-.37f);break;
+                case EXIT_LEFT: case EXIT_RIGHT:
+                    route.moveTo(0,.34f);exitBranch(route,x,false);
+                    ghost.moveTo(0,.10f);ghost.lineTo(0,-.37f);break;
+                case EXIT:
+                    exitBranch(ghost,-1,true);exitBranch(ghost,1,true);
+                    route.moveTo(0,.34f);route.lineTo(0,.10f);arrow=false;break;
+                case MERGE_LEFT: case MERGE_RIGHT:
+                    route.moveTo(-.30f*x,.33f);route.cubicTo(-.13f*x,.22f,.09f*x,.08f,.09f*x,-.12f);
+                    route.lineTo(.09f*x,-.40f);
+                    ghost.moveTo(.09f*x,.33f);ghost.lineTo(.09f*x,-.40f);break;
+                case MERGE:
+                    ghost.moveTo(-.31f,.34f);ghost.quadTo(-.16f,.21f,0,.06f);
+                    ghost.moveTo(.31f,.34f);ghost.quadTo(.16f,.21f,0,.06f);
+                    route.moveTo(0,.35f);route.lineTo(0,-.39f);break;
+                case ROUNDABOUT:
+                    ghost.addCircle(0,-.12f,.23f,Path.Direction.CW);
+                    route.moveTo(0,.39f);route.lineTo(0,.11f);break;
+                case UTURN:
+                    route.moveTo(-.24f,.35f);route.lineTo(-.24f,-.07f);
+                    route.cubicTo(-.24f,-.46f,.24f,-.46f,.24f,-.07f);route.lineTo(.24f,.31f);break;
+                case STRAIGHT:
+                    route.moveTo(0,.35f);route.lineTo(0,-.37f);break;
+            }
+            measure.setPath(route,false);length=measure.getLength();
+            if(arrow&&length>0&&measure.getPosTan(length,endpoint,tangent)){
+                float x0=endpoint[0],y0=endpoint[1],tx=tangent[0],ty=tangent[1];
+                float bx=x0-tx*.17f,by=y0-ty*.17f;
+                tip.moveTo(bx-ty*.125f,by+tx*.125f);tip.lineTo(x0,y0);tip.lineTo(bx+ty*.125f,by-tx*.125f);
+            }
         }
         @Override protected void onDraw(Canvas c){
-            if(direction==null)return;
-            float z=Math.min(getWidth(),getHeight())*.8f;
+            if(direction==null||length<=0)return;
+            float z=Math.min(getWidth(),getHeight())*.89f;
             if(z<=0)return;
             c.save();c.translate(getWidth()/2f,getHeight()/2f);c.scale(z,z);
-            boolean animateShine=motionEnabled()&&isShown()&&getWindowVisibility()==View.VISIBLE&&isAttachedToWindow();
-            p.setColor(baseColor);p.setShader(null);
-            if(animateShine){
-                float progress=(android.os.SystemClock.uptimeMillis()%3600L)/3600f;
-                shineMatrix.setTranslate(0,1.28f-2.56f*progress);
-                shine.setLocalMatrix(shineMatrix);p.setShader(shine);
+            boolean moving=CockpitMotion.enabled()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==View.VISIBLE&&isAttachedToWindow();
+            int color=accent(stage);
+            p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShader(aura);
+            c.drawOval(-.69f,-.47f,.69f,.50f,p);p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+            p.setColor(0xff365760);p.setStrokeWidth(.075f);c.drawPath(ghost,p);
+            p.setColor(color);p.setAlpha(36);p.setStrokeWidth(.155f);c.drawPath(route,p);c.drawPath(tip,p);
+            // Keep guidance fully legible underneath the recurring motion; never blink the full symbol.
+            p.setAlpha(stage==TurnCue.Stage.NORMAL?190:240);p.setStrokeWidth(.076f);c.drawPath(route,p);c.drawPath(tip,p);
+            if(moving){
+                float cycle=((android.os.SystemClock.uptimeMillis()-start)%1950L)/1950f;
+                float t=Math.min(1,cycle/.74f);
+                float eased=t*t*(3-2*t);
+                float front=length*Math.min(1f,eased*1.16f);
+                float back=length*Math.max(0f,(eased-.12f)/.88f);
+                float envelope=(float)Math.sin(Math.PI*t);
+                if(front>back&&envelope>0){
+                    trail.rewind();
+                    if(measure.getSegment(back,front,trail,true)){
+                        p.setColor(Color.WHITE);p.setAlpha(Math.round(154*envelope));
+                        p.setStrokeWidth(.038f);c.drawPath(trail,p);
+                    }
+                }
+                if(front>=length&&!tip.isEmpty()){
+                    p.setAlpha(Math.round(95*envelope));p.setStrokeWidth(.038f);c.drawPath(tip,p);
+                }
             }
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.10f);
-            p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
-            if(direction==TurnCue.Direction.EXIT||direction==TurnCue.Direction.EXIT_LEFT||direction==TurnCue.Direction.EXIT_RIGHT){
-                p.setShader(null);
-                exitRoad(c,animateShine);
-            }else if(direction==TurnCue.Direction.STRAIGHT){
-                c.drawLine(0,.39f,0,-.39f,p);c.drawLine(0,-.39f,-.18f,-.21f,p);c.drawLine(0,-.39f,.18f,-.21f,p);
-            }else if(direction==TurnCue.Direction.UTURN){
-                Path a=shape;a.rewind();a.moveTo(-.28f,.36f);a.lineTo(-.28f,-.06f);a.cubicTo(-.28f,-.51f,.27f,-.51f,.27f,-.06f);a.lineTo(.27f,.32f);
-                a.moveTo(.10f,.16f);a.lineTo(.27f,.34f);a.lineTo(.44f,.16f);c.drawPath(a,p);
-            }else if(direction==TurnCue.Direction.ROUNDABOUT){
-                c.drawCircle(0,-.06f,.28f,p);c.drawLine(0,.38f,0,.22f,p);
-                c.drawLine(-.09f,.35f,0,.22f,p);c.drawLine(.09f,.35f,0,.22f,p);
-            }else if(direction==TurnCue.Direction.MERGE){
-                c.drawLine(0,.39f,0,-.39f,p);c.drawLine(-.28f,.35f,0,.05f,p);
-                c.drawLine(.28f,.35f,0,.05f,p);
-                c.drawLine(0,-.39f,-.16f,-.23f,p);c.drawLine(0,-.39f,.16f,-.23f,p);
-            }else if(direction==TurnCue.Direction.SLIGHT_LEFT||direction==TurnCue.Direction.SLIGHT_RIGHT||
-                     direction==TurnCue.Direction.SHARP_LEFT||direction==TurnCue.Direction.SHARP_RIGHT||
-                     direction==TurnCue.Direction.MERGE_LEFT||direction==TurnCue.Direction.MERGE_RIGHT){
-                c.scale(direction.horizontalSide(),1);
-                boolean sharp=direction==TurnCue.Direction.SHARP_LEFT||direction==TurnCue.Direction.SHARP_RIGHT;
-                boolean merge=direction==TurnCue.Direction.MERGE_LEFT||direction==TurnCue.Direction.MERGE_RIGHT;
-                Path a=shape;a.rewind();a.moveTo(-.21f,.34f);a.lineTo(-.21f,-.02f);
-                if(sharp){a.lineTo(-.21f,-.27f);a.lineTo(.34f,.08f);c.drawPath(a,p);c.drawLine(.34f,.08f,.15f,.12f,p);c.drawLine(.34f,.08f,.30f,-.12f,p);}
-                else {
-                    a.lineTo(.28f,-.38f);c.drawPath(a,p);
-                    if(merge)c.drawLine(.27f,.27f,.04f,-.16f,p);
-                    c.drawLine(.28f,-.38f,.02f,-.38f,p);c.drawLine(.28f,-.38f,.25f,-.12f,p);}
-            }else{
-                c.scale(direction.horizontalSide(),1);
-                Path a=shape;a.rewind();a.moveTo(-.30f,.34f);
-                if(direction==TurnCue.Direction.KEEP_LEFT||direction==TurnCue.Direction.KEEP_RIGHT){a.lineTo(-.30f,.12f);a.lineTo(.34f,-.36f);}
-                else{a.lineTo(-.30f,-.12f);a.quadTo(-.30f,-.23f,-.18f,-.23f);a.lineTo(.36f,-.23f);}
-                if(direction==TurnCue.Direction.KEEP_LEFT||direction==TurnCue.Direction.KEEP_RIGHT){a.moveTo(.08f,-.36f);a.lineTo(.34f,-.36f);a.lineTo(.34f,-.10f);}
-                else{a.moveTo(.17f,-.42f);a.lineTo(.36f,-.23f);a.lineTo(.17f,-.04f);}
-                c.drawPath(a,p);
-            }
-            c.restore();p.setShader(null);
-            if(animateShine)postInvalidateDelayed(50);
+            c.restore();
+            if(moving)postInvalidateDelayed(33);
+        }
+        @Override public void onWindowFocusChanged(boolean hasFocus){
+            super.onWindowFocusChanged(hasFocus);invalidate();
         }
     }
     private void navigation(){

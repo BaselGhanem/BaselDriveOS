@@ -26,7 +26,10 @@ final class TurnCue {
     final Direction direction;
     final String distance;
     final String exitNumber;
-    private TurnCue(Direction direction,String distance,String exitNumber) { this.direction=direction;this.distance=distance;this.exitNumber=exitNumber; }
+    private final boolean immediate;
+    private TurnCue(Direction direction,String distance,String exitNumber,boolean immediate) {
+        this.direction=direction;this.distance=distance;this.exitNumber=exitNumber;this.immediate=immediate;
+    }
     String label() { return exitNumber.isEmpty()?direction.label:(direction==Direction.ROUNDABOUT?"دوار · مخرج ":"مخرج ")+exitNumber; }
 
     private static final String LENGTH="[0-9]+(?:[.,٫][0-9]+)?\\s*(?:kilometers?|kilometres?|meters?|metres?|miles?|yards?|feet|mi|km|m|ft|yd|كم|كيلومتر(?:ا|ات)?|متر(?:ا|ات)?|امتار|م)(?![\\p{L}0-9])";
@@ -97,15 +100,18 @@ final class TurnCue {
         return delta>=0&&delta<=8*60?delta:-1;
     }
     private static final Pattern MEASURE=Pattern.compile("^([0-9]+(?:[.,٫][0-9]+)?)\\s*([a-z\\p{InArabic}]+)$");
-    boolean isNear() {
-        if(direction==Direction.STRAIGHT)return false;
+    enum Stage { NORMAL, NEAR, NOW }
+    boolean isNear() { return stage()!=Stage.NORMAL; }
+    Stage stage() {
+        if(direction==Direction.STRAIGHT)return Stage.NORMAL;
+        if(immediate)return Stage.NOW;
         Matcher m=MEASURE.matcher(norm(distance));
-        if(!m.matches())return false;
+        if(!m.matches())return Stage.NORMAL;
         String digits=m.group(1);
-        if(digits.matches("[0-9]+[.,][0-9]{3}"))return false; // ambiguous decimal vs thousands separator
+        if(digits.matches("[0-9]+[.,][0-9]{3}"))return Stage.NORMAL; // ambiguous decimal vs thousands separator
         double n;
         try{n=Double.parseDouble(digits.replace(',','.').replace('٫','.'));}
-        catch(NumberFormatException e){return false;}
+        catch(NumberFormatException e){return Stage.NORMAL;}
         switch(m.group(2)){
             case "m": case "meter": case "meters": case "metre": case "metres":
             case "م": case "متر": case "مترا": case "امتار": break;
@@ -114,19 +120,48 @@ final class TurnCue {
             case "ft": case "feet": n*=.3048;break;
             case "yd": case "yard": case "yards": n*=.9144;break;
             case "mi": case "mile": case "miles": n*=1609.344;break;
-            default:return false;
+            default:return Stage.NORMAL;
         }
-        return !Double.isInfinite(n)&&n>=0&&n<=120;
+        return Double.isInfinite(n)||Double.isNaN(n)||n<0?Stage.NORMAL:n<=25?Stage.NOW:n<=120?Stage.NEAR:Stage.NORMAL;
+    }
+    private static final String NOW_WORD="(?:now|الان|هلق|هلا|دلوقتي)";
+    private static final Pattern NOW_PREFIX=Pattern.compile("^"+NOW_WORD+"\\s*[:：،,•·|–—-]\\s*");
+    private static final Pattern NOW_PART=Pattern.compile("(?:^|[•·|])\\s*"+NOW_WORD+"\\s*(?=$|[•·|])");
+    private static final Pattern NOW_SUFFIX=Pattern.compile("^(?:turn (?:right|left)|(?:لف|انعطف) (?:الي )?(?:ال)?(?:يمين|يسار)(?:ا)?|take (?:the )?(?:(?:left|right) )?exit|(?:خد|اسلك) المخرج) "+NOW_WORD+"[.!]?$");
+    private static final Pattern THEN=Pattern.compile("(?:^|[\\s•·|،,;؛])(?:then|next maneuver|ثم|وبعدها|بعدها)\\s*[:：،,–—-]?\\s+");
+    private static String primary(String text){
+        Matcher m=THEN.matcher(text);
+        return m.find()?text.substring(0,m.start()).replaceFirst("[\\s•·|،,;؛]+$",""):text;
+    }
+    static TurnCue following(String title,String detail){
+        if(read(title,detail)==null)return null;
+        for(String raw:new String[]{title,detail}){
+            String s=norm(raw);
+            Matcher m=THEN.matcher(s);
+            if(m.find()){
+                String next=primary(s.substring(m.end())).split("[•·|]",2)[0].trim();
+                TurnCue cue=one(next);
+                if(cue!=null)return cue;
+            }
+        }
+        return null;
     }
     static TurnCue read(String title,String detail) {
-        String t=norm(title), d=norm(detail);
-        TurnCue first=one(t), second=one(d);
-        if(first==null&&second==null) return null;
-        if(first!=null&&second!=null&&first.direction!=second.direction) return null;
+        String t=primary(norm(title)), d=primary(norm(detail));
+        TurnCue first=one(NOW_PREFIX.matcher(t).replaceFirst("")), second=one(NOW_PREFIX.matcher(d).replaceFirst(""));
+        if(first==null&&second==null)return null;
+        if(first!=null&&second!=null&&first.direction!=second.direction)return null;
         TurnCue selected=first!=null?first:second;
-        if(!selected.distance.isEmpty()) return selected;
-        Matcher m=EXACT.matcher(first!=null?d:t);
-        return m.matches()?new TurnCue(selected.direction,m.group(1),selected.exitNumber):selected;
+        String other=first!=null?d:t, dist=selected.distance;
+        if(dist.isEmpty()&&first!=null&&second!=null)dist=second.distance;
+        if(dist.isEmpty()){
+            Matcher m=EXACT.matcher(other);
+            if(m.matches())dist=m.group(1);
+        }
+        boolean immediate=NOW_PREFIX.matcher(t).find()||NOW_PREFIX.matcher(d).find()||
+            NOW_PART.matcher(t).find()||NOW_PART.matcher(d).find()||
+            NOW_SUFFIX.matcher(t).matches()||NOW_SUFFIX.matcher(d).matches();
+        return new TurnCue(selected.direction,dist,selected.exitNumber,immediate);
     }
     private static TurnCue one(String s) {
         // Avoid guessing the roundabout exit, side of destination, or lane from a road name.
@@ -158,7 +193,7 @@ final class TurnCue {
         if(direction==null)return null;
         Matcher later=POST.matcher(s);
         if(distance.isEmpty()&&later.find())distance=later.group(1);
-        return new TurnCue(direction,distance,exitNumber);
+        return new TurnCue(direction,distance,exitNumber,false);
     }
     private static boolean match(String s,String command) {
         return Pattern.compile("^"+command+"(?=$|[\\s،,:.!·])").matcher(s).find();

@@ -6,6 +6,14 @@ public final class TurnCueTest {
             throw new AssertionError(title+" / "+detail+" expected "+expected+" "+distance);
     }
     static void no(String title,String detail){if(TurnCue.read(title,detail)!=null)throw new AssertionError(title+" / "+detail);}
+    static void stage(String title,String detail,TurnCue.Stage expected){
+        TurnCue cue=TurnCue.read(title,detail);
+        if(cue==null||cue.stage()!=expected)throw new AssertionError(title+" / "+detail+" stage "+expected);
+    }
+    static void next(String title,String detail,TurnCue.Direction expected){
+        TurnCue cue=TurnCue.following(title,detail);
+        if((cue==null?null:cue.direction)!=expected)throw new AssertionError(title+" / "+detail+" next "+expected);
+    }
     public static void main(String[] args){
         ok("300 m","Turn right onto Airport Road",TurnCue.Direction.RIGHT,"300 m");
         ok("بعد ٣٥٠ م، انعطف إلى اليسار","",TurnCue.Direction.LEFT,"350 م");
@@ -52,6 +60,23 @@ public final class TurnCueTest {
         if(TurnCue.read("1,200 m","Turn left").isNear())throw new AssertionError("Ambiguous units");
         if(TurnCue.read("Turn left","").isNear())throw new AssertionError("Unknown distance");
         if(TurnCue.read("50 m","Continue straight").isNear())throw new AssertionError("Do not warn straight");
+        stage("121 m","Turn right",TurnCue.Stage.NORMAL);
+        stage("120 m","Turn right",TurnCue.Stage.NEAR);
+        stage("26 m","Turn right",TurnCue.Stage.NEAR);
+        stage("25 m","Turn right",TurnCue.Stage.NOW);
+        stage("0 m","Turn right",TurnCue.Stage.NOW);
+        stage("Now • Turn right","",TurnCue.Stage.NOW);
+        stage("Turn left now","",TurnCue.Stage.NOW);
+        stage("الآن","انعطف الى اليمين",TurnCue.Stage.NOW);
+        stage("Turn right onto Now Street","",TurnCue.Stage.NORMAL);
+        stage("Now","Continue straight",TurnCue.Stage.NORMAL);
+        stage("25 m • Take the exit","",TurnCue.Stage.NOW);
+        ok("150 m • Turn right, then turn left","",TurnCue.Direction.RIGHT,"150 m");
+        next("Turn right • Then turn left","",TurnCue.Direction.LEFT);
+        next("Turn right","Then: take the right exit",TurnCue.Direction.EXIT_RIGHT);
+        next("انعطف الى اليمين، بعدها انعطف الى اليسار","",TurnCue.Direction.LEFT);
+        next("Turn right","Some Road • Arrive 5:48 pm",null);
+        next("Main Road","Then turn left",null);
         for(TurnCue.Direction d:TurnCue.Direction.values()){
             int side=d.name().endsWith("LEFT")?-1:d.name().endsWith("RIGHT")?1:0;
             if(side!=d.horizontalSide())throw new AssertionError("Arrow side "+d);
