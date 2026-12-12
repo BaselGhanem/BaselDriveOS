@@ -27,6 +27,7 @@ final class DriveDashboard {
     private final FrameLayout cuePanel;
     private final TurnArrow cueArrow;
     private final TextView cueCaption,cueText,cueDistance,cueSpeed,gpsSource;
+    private TurnCue.Direction previousDirection;
     private TextView clock,date,battery,state,tripTitle,tripDetail,weatherTitle,weatherDetail,prayerTitle,prayerDetail,navTitle,navDetail;
     private BatteryGlyph batteryGlyph;
     private WeatherGlyph weatherGlyph;
@@ -52,7 +53,7 @@ final class DriveDashboard {
         root=column();
         root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         root.setPadding(dp(18),dp(12),dp(18),dp(12));
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff192e32,INK,0xff081416}));
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff132b33,0xff09151c,0xff071014}));
         LinearLayout header=row();
         header.setPadding(dp(6),0,dp(6),0);
         TextView brand=text("BASEL  /  DRIVE OS",20,WHITE,true);
@@ -99,13 +100,13 @@ final class DriveDashboard {
         gpsSource=text("GPS  •  من الهاتف",12,0xffdcf5f4,true);
         gpsSource.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams sy=new FrameLayout.LayoutParams(-1,dp(31),Gravity.BOTTOM);visual.addView(gpsSource,sy);
-        cuePanel=new FrameLayout(a);cuePanel.setBackground(panel(20,0xff163934,0xff091e24,0xff447f75));
+        cuePanel=new FrameLayout(a);cuePanel.setBackground(panel(20,0xff102e34,0xff08171e,0xff35656b));
         LinearLayout cueStack=column();cueStack.setGravity(Gravity.CENTER);cueStack.setPadding(dp(8),dp(10),dp(8),dp(12));
         cuePanel.addView(cueStack,new FrameLayout.LayoutParams(-1,-1));
         cueCaption=text("اللفة الجاية",14,MUTED,true);cueCaption.setGravity(Gravity.CENTER);cueStack.addView(cueCaption);
         cueArrow=new TurnArrow(a);cueStack.addView(cueArrow,new LinearLayout.LayoutParams(-1,0,1));
         cueText=text("",27,WHITE,true);cueText.setGravity(Gravity.CENTER);cueText.setMaxLines(1);cueStack.addView(cueText);
-        cueDistance=text("",19,TEAL,true);cueDistance.setGravity(Gravity.CENTER);cueDistance.setMaxLines(1);cueStack.addView(cueDistance);
+        cueDistance=text("",25,TEAL,true);cueDistance.setGravity(Gravity.CENTER);cueDistance.setMaxLines(1);cueStack.addView(cueDistance);
         cueSpeed=text("",15,MUTED,true);cueSpeed.setGravity(Gravity.CENTER);cueSpeed.setMaxLines(1);cueStack.addView(cueSpeed);
         visual.addView(cuePanel,new FrameLayout.LayoutParams(-1,-1));cuePanel.setVisibility(View.GONE);
         scenic.addView(visual,new LinearLayout.LayoutParams(-1,0,1));
@@ -157,6 +158,18 @@ final class DriveDashboard {
         prayerTitle=text("الصلاة القادمة",18,WHITE,true);prayer.addView(prayerTitle);
         prayerDetail=text("جاري التحقق",13,MUTED,false);prayer.addView(prayerDetail);
         LinearLayout.LayoutParams pp=wide?new LinearLayout.LayoutParams(-1,0,.88f):new LinearLayout.LayoutParams(-1,-2);pp.topMargin=dp(8);right.addView(prayer,pp);
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View v){
+                CockpitMotion.enter(header,5,0);
+                CockpitMotion.enter(rail,5,25);
+                CockpitMotion.enter(scenic,7,40);
+                CockpitMotion.enter(center,7,65);
+                CockpitMotion.enter(right,7,90);
+            }
+            public void onViewDetachedFromWindow(View v){
+                CockpitMotion.reset(header,rail,scenic,center,right);
+            }
+        });
         live=new DriveLiveContext(a,this::refreshLive);
         live.start();refreshLive();
         tick.run();
@@ -214,9 +227,15 @@ final class DriveDashboard {
         cuePanel.setVisibility(cue==null?View.GONE:View.VISIBLE);
         gauge.setVisibility(cue==null?View.VISIBLE:View.GONE);
         gpsSource.setVisibility(cue==null?View.VISIBLE:View.GONE);
-        if(cue==null){cueArrow.update(null,false);return;}
+        if(cue==null){cueArrow.update(null,false);previousDirection=null;return;}
         boolean near=cue.isNear();
-        cueCaption.setText(near?"اللفة قربت":"اللفة الجاية");
+        TurnCue.Direction direction=cue.direction;
+        boolean isExit=direction==TurnCue.Direction.EXIT||direction==TurnCue.Direction.EXIT_LEFT||direction==TurnCue.Direction.EXIT_RIGHT;
+        cueCaption.setText(near?(isExit?"المخرج قرب":"اللفة قربت"):(isExit?"المخرج الجاي":"اللفة الجاية"));
+        if(previousDirection!=direction){
+            CockpitMotion.enter(cueText,4,0);
+            previousDirection=direction;
+        }
         cueCaption.setTextColor(near?0xffffcc74:MUTED);
         cueDistance.setTextColor(near?0xffffcc74:TEAL);
         cueArrow.update(cue.direction,near);
@@ -230,12 +249,50 @@ final class DriveDashboard {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path shape=new Path();
         private final Matrix shineMatrix=new Matrix();
+        private final Path leftBranch=new Path(),rightBranch=new Path(),approach=new Path(),traveler=new Path();
+        private final PathMeasure pathMeasure=new PathMeasure();
+        private final RadialGradient aura=new RadialGradient(0,.05f,.75f,new int[]{0x263ef3df,0x083ef3df,0x003ef3df},null,Shader.TileMode.CLAMP);
         private LinearGradient shine;
         private TurnCue.Direction direction;
         private boolean near;
         private int baseColor=TEAL;
-        private static boolean motionEnabled(){return android.os.Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled();}
-        TurnArrow(Context context){super(context);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        private static boolean motionEnabled(){return CockpitMotion.enabled();}
+        TurnArrow(Context context){
+            super(context);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            approach.moveTo(0,.35f);approach.lineTo(0,.09f);
+            leftBranch.moveTo(0,.35f);leftBranch.lineTo(0,.09f);
+            leftBranch.cubicTo(0,-.08f,-.30f,-.09f,-.40f,-.30f);
+            rightBranch.moveTo(0,.35f);rightBranch.lineTo(0,.09f);
+            rightBranch.cubicTo(0,-.08f,.30f,-.09f,.40f,-.30f);
+        }
+        private void exitRoad(Canvas c,boolean moving){
+            p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShader(aura);
+            c.drawOval(-.75f,-.52f,.75f,.52f,p);p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setColor(0xff25464e);p.setStrokeWidth(.136f);
+            c.drawPath(leftBranch,p);c.drawPath(rightBranch,p);
+            p.setColor(0xff729ca3);p.setStrokeWidth(.018f);
+            c.drawPath(leftBranch,p);c.drawPath(rightBranch,p);
+            Path confirmed=direction==TurnCue.Direction.EXIT_LEFT?leftBranch:direction==TurnCue.Direction.EXIT_RIGHT?rightBranch:approach;
+            p.setColor(baseColor);p.setStrokeWidth(.060f);c.drawPath(confirmed,p);
+            if(confirmed!=approach){
+                float side=direction==TurnCue.Direction.EXIT_LEFT?-1f:1f;
+                c.drawLine(.40f*side,-.30f,.26f*side,-.28f,p);
+                c.drawLine(.40f*side,-.30f,.40f*side,-.16f,p);
+            }
+            if(moving){
+                float phase=(android.os.SystemClock.uptimeMillis()%2200L)/2200f;
+                pathMeasure.setPath(confirmed,false);
+                float len=pathMeasure.getLength();
+                float center=len*phase;
+                traveler.rewind();
+                pathMeasure.getSegment(Math.max(0,center-len*.17f),Math.min(len,center+len*.17f),traveler,true);
+                p.setColor(near?0xffffedc8:0xffcefff7);
+                p.setAlpha(Math.round(215f*(float)Math.sin(Math.PI*phase)));
+                p.setStrokeWidth(.036f);c.drawPath(traveler,p);
+                p.setAlpha(255);
+            }
+        }
         void update(TurnCue.Direction d,boolean nextNear){
             if(shine==null||near!=nextNear){
                 near=nextNear;baseColor=near?0xffffcc74:TEAL;
@@ -265,7 +322,10 @@ final class DriveDashboard {
             }
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.10f);
             p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
-            if(direction==TurnCue.Direction.STRAIGHT){
+            if(direction==TurnCue.Direction.EXIT||direction==TurnCue.Direction.EXIT_LEFT||direction==TurnCue.Direction.EXIT_RIGHT){
+                p.setShader(null);
+                exitRoad(c,animateShine);
+            }else if(direction==TurnCue.Direction.STRAIGHT){
                 c.drawLine(0,.39f,0,-.39f,p);c.drawLine(0,-.39f,-.18f,-.21f,p);c.drawLine(0,-.39f,.18f,-.21f,p);
             }else if(direction==TurnCue.Direction.UTURN){
                 Path a=shape;a.rewind();a.moveTo(-.28f,.36f);a.lineTo(-.28f,-.06f);a.cubicTo(-.28f,-.51f,.27f,-.51f,.27f,-.06f);a.lineTo(.27f,.32f);
@@ -273,25 +333,19 @@ final class DriveDashboard {
             }else if(direction==TurnCue.Direction.ROUNDABOUT){
                 c.drawCircle(0,-.06f,.28f,p);c.drawLine(0,.38f,0,.22f,p);
                 c.drawLine(-.09f,.35f,0,.22f,p);c.drawLine(.09f,.35f,0,.22f,p);
-            }else if(direction==TurnCue.Direction.EXIT){
-                c.drawRoundRect(-.37f,-.27f,.37f,.18f,.05f,.05f,p);
-                c.drawLine(-.14f,.19f,-.14f,.39f,p);c.drawLine(.14f,.19f,.14f,.39f,p);
-                c.drawLine(-.19f,-.04f,.19f,-.04f,p);
             }else if(direction==TurnCue.Direction.MERGE){
                 c.drawLine(0,.39f,0,-.39f,p);c.drawLine(-.28f,.35f,0,.05f,p);
                 c.drawLine(.28f,.35f,0,.05f,p);
                 c.drawLine(0,-.39f,-.16f,-.23f,p);c.drawLine(0,-.39f,.16f,-.23f,p);
             }else if(direction==TurnCue.Direction.SLIGHT_LEFT||direction==TurnCue.Direction.SLIGHT_RIGHT||
                      direction==TurnCue.Direction.SHARP_LEFT||direction==TurnCue.Direction.SHARP_RIGHT||
-                     direction==TurnCue.Direction.MERGE_LEFT||direction==TurnCue.Direction.MERGE_RIGHT||
-                     direction==TurnCue.Direction.EXIT_LEFT||direction==TurnCue.Direction.EXIT_RIGHT){
+                     direction==TurnCue.Direction.MERGE_LEFT||direction==TurnCue.Direction.MERGE_RIGHT){
                 c.scale(direction.horizontalSide(),1);
                 boolean sharp=direction==TurnCue.Direction.SHARP_LEFT||direction==TurnCue.Direction.SHARP_RIGHT;
                 boolean merge=direction==TurnCue.Direction.MERGE_LEFT||direction==TurnCue.Direction.MERGE_RIGHT;
-                boolean exit=direction==TurnCue.Direction.EXIT_LEFT||direction==TurnCue.Direction.EXIT_RIGHT;
                 Path a=shape;a.rewind();a.moveTo(-.21f,.34f);a.lineTo(-.21f,-.02f);
                 if(sharp){a.lineTo(-.21f,-.27f);a.lineTo(.34f,.08f);c.drawPath(a,p);c.drawLine(.34f,.08f,.15f,.12f,p);c.drawLine(.34f,.08f,.30f,-.12f,p);}
-                else {if(exit)c.drawLine(-.21f,.05f,-.21f,-.35f,p);
+                else {
                     a.lineTo(.28f,-.38f);c.drawPath(a,p);
                     if(merge)c.drawLine(.27f,.27f,.04f,-.16f,p);
                     c.drawLine(.28f,-.38f,.02f,-.38f,p);c.drawLine(.28f,-.38f,.25f,-.12f,p);}
@@ -309,17 +363,17 @@ final class DriveDashboard {
         }
     }
     private void navigation(){
-        new AlertDialog.Builder(a).setTitle("الملاحة من Google Maps").setMessage(navTitle.getText()+"\n"+navDetail.getText()).setPositiveButton("اغلاق",null).show();
+        CockpitMotion.show(new AlertDialog.Builder(a).setTitle("الملاحة من Google Maps").setMessage(navTitle.getText()+"\n"+navDetail.getText()).setPositiveButton("اغلاق",null));
     }
 
     private void settings(Runnable setup,Runnable update,Runnable disconnect){
         String[] options={"الاقتران والاجهزة","فحص التحديثات","تشخيص الشاشة","قطع الاتصال"};
-        new AlertDialog.Builder(a).setTitle("اعدادات المقصورة").setItems(options,(dialog,i)->{
+        CockpitMotion.show(new AlertDialog.Builder(a).setTitle("اعدادات المقصورة").setItems(options,(dialog,i)->{
             if(i==0)setup.run();
             if(i==1)update.run();
             if(i==2)new AlertDialog.Builder(a).setTitle("تشخيص الشاشة").setMessage(Diagnostics.report(a)).setPositiveButton("اغلاق",null).show();
             if(i==3)new AlertDialog.Builder(a).setTitle("قطع الاتصال؟").setMessage("تتوقف مزامنة بطارية الهاتف والموقع.").setNegativeButton("الغاء",null).setPositiveButton("قطع الاتصال",(d,w)->disconnect.run()).show();
-        }).setNegativeButton("اغلاق",null).show();
+        }).setNegativeButton("اغلاق",null));
     }
     private void apps(){
         org.json.JSONArray all=latest.optJSONArray("phoneApps");
@@ -327,11 +381,11 @@ final class DriveDashboard {
         Intent sakina=a.getPackageManager().getLaunchIntentForPackage("com.baselghanem.sakinah");
         if(sakina!=null)labels.add("سكينة • تشغيل على الشاشة");
         if(all!=null)for(int i=0;i<all.length();i++){String name=all.optString(i,"");if(!name.isEmpty())labels.add(name+" • الهاتف");}
-        if(labels.isEmpty()){new AlertDialog.Builder(a).setTitle("تطبيقات الهاتف").setMessage("بانتظار مزامنة التطبيقات من الهاتف").setPositiveButton("اغلاق",null).show();return;}
-        new AlertDialog.Builder(a).setTitle("تطبيقاتي • التطبيقات المتاحة").setItems(labels.toArray(new String[0]),(d,i)->{
+        if(labels.isEmpty()){CockpitMotion.show(new AlertDialog.Builder(a).setTitle("تطبيقات الهاتف").setMessage("بانتظار مزامنة التطبيقات من الهاتف").setPositiveButton("اغلاق",null));return;}
+        CockpitMotion.show(new AlertDialog.Builder(a).setTitle("تطبيقاتي • التطبيقات المتاحة").setItems(labels.toArray(new String[0]),(d,i)->{
             if(i==0&&sakina!=null){try{a.startActivity(sakina);}catch(RuntimeException ex){Toast.makeText(a,"تعذر فتح سكينة",Toast.LENGTH_SHORT).show();}}
             else Toast.makeText(a,"مثبت على الهاتف؛ التشغيل عن بعد غير متاح حاليا",Toast.LENGTH_SHORT).show();
-        }).setNegativeButton("اغلاق",null).show();
+        }).setNegativeButton("اغلاق",null));
     }
     private void volume(int direction){
         AudioManager am=(AudioManager)a.getSystemService(Context.AUDIO_SERVICE);
@@ -405,7 +459,7 @@ final class DriveDashboard {
         TextView t=text(s,16,main?0xffd8fffc:WHITE,true);t.setGravity(Gravity.CENTER);
         GradientDrawable bg=panel(13,main?0xff156563:0xff1a3336,main?0xff103737:0xff101f23,main?0xff5bddcf:0xff3c565a);
         t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x4270f6e8),bg,null));
-        t.setOnClickListener(v->click.run());t.setFocusable(true);
+        t.setOnClickListener(v->{CockpitMotion.press(t);click.run();});t.setFocusable(true);
         t.setOnFocusChangeListener((v,f)->t.setTextColor(f?TEAL:main?0xffd8fffc:WHITE));return t;
     }
     private void railAction(LinearLayout l,boolean vertical,String icon,String label,boolean selected,Runnable click){
@@ -439,11 +493,17 @@ final class DriveDashboard {
             horizon=w>0&&h>0?new RadialGradient(w*.51f,h*.61f,w*.53f,new int[]{0x987ab4a5,0x406c9d91,0x006c9d91},null,Shader.TileMode.CLAMP):null;
         }
         private double speed=Double.NaN;
+        private float displayedArc,arcStart,arcTarget;
+        private long arcAt;
         Gauge(Context c){super(c);setContentDescription("سرعة الهاتف غير متاحة");}
         void update(double next){
             double sane=Double.isNaN(next)||Double.isInfinite(next)||next<0?Double.NaN:next;
             if(Double.compare(speed,sane)==0)return;
             speed=sane;
+            arcStart=displayedArc;
+            arcTarget=Double.isNaN(speed)?0:(float)Math.min(speed/160d,1d)*260;
+            arcAt=android.os.SystemClock.uptimeMillis();
+            if(Double.isNaN(speed)||speed==0)displayedArc=arcTarget;
             setContentDescription(Double.isNaN(speed)?"سرعة الهاتف غير متاحة":"السرعة من الهاتف "+Math.round(speed)+" كم في الساعة");
             invalidate();
         }
@@ -475,7 +535,11 @@ final class DriveDashboard {
                 stroke(c,cx+co*r*.82f,cy+s*r*.82f,cx+co*r*.91f,cy+s*r*.91f,(i%5==0?0xff8dcecd:0xff426269),i%5==0?2:1);
             }
             if(!Double.isNaN(speed)&&speed>0){
-                float sweep=(float)Math.min(speed/160d,1d)*260;
+                float fraction=Math.min(1f,(android.os.SystemClock.uptimeMillis()-arcAt)/210f);
+                boolean animated=CockpitMotion.enabled()&&isShown()&&getWindowVisibility()==View.VISIBLE;
+                displayedArc=animated?arcStart+(arcTarget-arcStart)*fraction*(2-fraction):arcTarget;
+                float sweep=displayedArc;
+                if(animated&&fraction<1f)postInvalidateDelayed(33);
                 p.setStrokeWidth(r*.11f);p.setColor(0xff15645f);c.drawArc(oval,140,sweep,false,p);
                 p.setStrokeWidth(r*.060f);p.setColor(TEAL);c.drawArc(oval,140,sweep,false,p);
             }

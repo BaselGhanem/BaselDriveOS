@@ -75,3 +75,7 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 - Reapply immersive mode when the car activity resumes or regains focus. Supported system bars reveal transiently with the Android edge gesture; no persistent overlay or OS settings change. Includes modern and legacy Android paths.
 - Display arrival times such as `Arrive 5:48 pm` in the dedicated trip card. Remove a standalone duplicate from the maneuver card. Show explicit remaining values if present, otherwise a clearly estimated number of minutes from the arrival time and local clock. A separate next-maneuver distance is never labeled total route distance.
 - Parser tests include the exact reported arrival format, next-exit format, time conversion and rejecting an expired ETA. Build, launch component, permission profile and signer verified; physical overlay behavior remains untested.
+
+## 0.4.9-test
+- Automotive Motion Cockpit: animated schematic exit card, legible maneuver distance, staggered dashboard panels, button and dialog transitions, setup entrance and smooth speed arc. An unqualified exit never highlights either branch. Fullscreen, ETA and the phone build are unchanged.
+- Signed Automotive APK built and verified; parser fixtures passed. Physical head-unit rendering has not been tested.

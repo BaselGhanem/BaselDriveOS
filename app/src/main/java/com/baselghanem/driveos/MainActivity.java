@@ -158,7 +158,7 @@ public class MainActivity extends Activity {
     }
     private void showHome(){releaseCamera();scanning=false;scanPanel.setVisibility(View.GONE);connect.setEnabled(true);View target=BuildConfig.IS_CAR?dashboard.view():companion.view();if(target.getParent()==null)setContentView(target);}
     @Override public void onBackPressed(){if(setupView.getParent()!=null){showHome();return;}super.onBackPressed();}
-    private void showSetup(){if(BuildConfig.IS_CAR){setContentView(setupView);}}
+    private void showSetup(){if(BuildConfig.IS_CAR){setContentView(setupView);setupView.post(()->CockpitMotion.enter(setupView,8,0));}}
     private void showDash(){if(dashboard!=null){if(dashboard.view().getParent()==null)setContentView(dashboard.view());}}
     private void receive(JSONObject d){linked=true;runOnUiThread(()->{if(!closed&&dashboard!=null){dashboard.data(d);if(qr.getVisibility()==View.VISIBLE)showDash();}});}
     private void disconnected(){linked=false;runOnUiThread(()->{if(!closed&&dashboard!=null)dashboard.offline("بانتظار الاتصال");});}
