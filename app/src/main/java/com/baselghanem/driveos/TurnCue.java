@@ -51,6 +51,28 @@ final class TurnCue {
         }
         return result.toString();
     }
+    private static final Pattern MEASURE=Pattern.compile("^([0-9]+(?:[.,٫][0-9]+)?)\\s*([a-z\\p{InArabic}]+)$");
+    boolean isNear() {
+        if(direction==Direction.STRAIGHT)return false;
+        Matcher m=MEASURE.matcher(norm(distance));
+        if(!m.matches())return false;
+        String digits=m.group(1);
+        if(digits.matches("[0-9]+[.,][0-9]{3}"))return false; // ambiguous decimal vs thousands separator
+        double n;
+        try{n=Double.parseDouble(digits.replace(',','.').replace('٫','.'));}
+        catch(NumberFormatException e){return false;}
+        switch(m.group(2)){
+            case "m": case "meter": case "meters": case "metre": case "metres":
+            case "م": case "متر": case "مترا": case "امتار": break;
+            case "km": case "kilometer": case "kilometers": case "kilometre": case "kilometres":
+            case "كم": case "كيلومتر": case "كيلومترا": case "كيلومترات": n*=1000;break;
+            case "ft": case "feet": n*=.3048;break;
+            case "yd": case "yard": case "yards": n*=.9144;break;
+            case "mi": case "mile": case "miles": n*=1609.344;break;
+            default:return false;
+        }
+        return !Double.isInfinite(n)&&n>=0&&n<=120;
+    }
     static TurnCue read(String title,String detail) {
         String t=norm(title), d=norm(detail);
         TurnCue first=one(t), second=one(d);

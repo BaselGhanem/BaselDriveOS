@@ -65,3 +65,8 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 - Larger, responsive pairing QR with a higher-resolution QR bitmap; payload, quiet zone and pairing behavior unchanged.
 - Short, non-looping arrival animation only when a recognized maneuver changes. Honors Android's disabled-animation setting; repeated snapshots and distance changes do not replay it.
 - ETA remains limited to what Companion receives from the Google Maps navigation notification. No paid road data or location scraping added.
+
+## 0.4.7-test
+- Gentle, localized arrow sheen while the navigation cue is visible, honoring the system animation preference and stopping with the UI. The maneuver, speed and distance remain still and readable.
+- A steady amber cue and text indicate a non-straight maneuver at 120 meters or closer, only using an explicit distance to the maneuver. Continuous motion is limited to the interior accent; no flashing. Unknown/ambiguous units do not generate an alert.
+- Retains the larger QR from 0.4.6. Direction, unit normalization, near/far thresholds, APK identity, signature and role permissions checked; on-device motion and timing pending.

@@ -26,7 +26,7 @@ final class DriveDashboard {
     private final Gauge gauge;
     private final FrameLayout cuePanel;
     private final TurnArrow cueArrow;
-    private final TextView cueText,cueDistance,cueSpeed,gpsSource;
+    private final TextView cueCaption,cueText,cueDistance,cueSpeed,gpsSource;
     private TextView clock,date,battery,state,tripTitle,tripDetail,weatherTitle,weatherDetail,prayerTitle,prayerDetail,navTitle,navDetail;
     private BatteryGlyph batteryGlyph;
     private WeatherGlyph weatherGlyph;
@@ -102,7 +102,7 @@ final class DriveDashboard {
         cuePanel=new FrameLayout(a);cuePanel.setBackground(panel(20,0xff163934,0xff091e24,0xff447f75));
         LinearLayout cueStack=column();cueStack.setGravity(Gravity.CENTER);cueStack.setPadding(dp(8),dp(10),dp(8),dp(12));
         cuePanel.addView(cueStack,new FrameLayout.LayoutParams(-1,-1));
-        TextView cueCaption=text("اللفة الجاية",14,MUTED,true);cueCaption.setGravity(Gravity.CENTER);cueStack.addView(cueCaption);
+        cueCaption=text("اللفة الجاية",14,MUTED,true);cueCaption.setGravity(Gravity.CENTER);cueStack.addView(cueCaption);
         cueArrow=new TurnArrow(a);cueStack.addView(cueArrow,new LinearLayout.LayoutParams(-1,0,1));
         cueText=text("",27,WHITE,true);cueText.setGravity(Gravity.CENTER);cueText.setMaxLines(1);cueStack.addView(cueText);
         cueDistance=text("",19,TEAL,true);cueDistance.setGravity(Gravity.CENTER);cueDistance.setMaxLines(1);cueStack.addView(cueDistance);
@@ -202,8 +202,12 @@ final class DriveDashboard {
         cuePanel.setVisibility(cue==null?View.GONE:View.VISIBLE);
         gauge.setVisibility(cue==null?View.VISIBLE:View.GONE);
         gpsSource.setVisibility(cue==null?View.VISIBLE:View.GONE);
-        if(cue==null){cueArrow.update(null);return;}
-        cueArrow.update(cue.direction);
+        if(cue==null){cueArrow.update(null,false);return;}
+        boolean near=cue.isNear();
+        cueCaption.setText(near?"اللفة قربت":"اللفة الجاية");
+        cueCaption.setTextColor(near?0xffffcc74:MUTED);
+        cueDistance.setTextColor(near?0xffffcc74:TEAL);
+        cueArrow.update(cue.direction,near);
         cueText.setText(cue.label());
         double speed=latest.optDouble("speedKmh",Double.NaN);
         cueSpeed.setText("السرعة  "+(Double.isNaN(speed)||Double.isInfinite(speed)||speed<0?"—":Math.round(speed)+" كم/س"));
@@ -212,13 +216,25 @@ final class DriveDashboard {
     }
     private static final class TurnArrow extends View{
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path shape=new Path();
+        private final Matrix shineMatrix=new Matrix();
+        private LinearGradient shine;
         private TurnCue.Direction direction;
+        private boolean near;
+        private int baseColor=TEAL;
+        private static boolean motionEnabled(){return android.os.Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled();}
         TurnArrow(Context context){super(context);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
-        void update(TurnCue.Direction d){
+        void update(TurnCue.Direction d,boolean nextNear){
+            if(shine==null||near!=nextNear){
+                near=nextNear;baseColor=near?0xffffcc74:TEAL;
+                int glint=near?0xffffe3aa:0xffa6fff4;
+                shine=new LinearGradient(0,-.38f,0,.38f,new int[]{baseColor,baseColor,glint,baseColor,baseColor},null,Shader.TileMode.CLAMP);
+                invalidate();
+            }
             if(direction==d)return;
             direction=d;animate().cancel();setAlpha(1f);setTranslationY(0f);invalidate();
             if(d==null||!isShown())return;
-            if(android.os.Build.VERSION.SDK_INT>=26&&!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+            if(!motionEnabled())return;
             setAlpha(.80f);setTranslationY(4f*getResources().getDisplayMetrics().density);
             animate().alpha(1f).translationY(0f).setDuration(190)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
@@ -228,12 +244,19 @@ final class DriveDashboard {
             float z=Math.min(getWidth(),getHeight())*.8f;
             if(z<=0)return;
             c.save();c.translate(getWidth()/2f,getHeight()/2f);c.scale(z,z);
-            p.setColor(TEAL);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.10f);
+            boolean animateShine=motionEnabled()&&isShown()&&getWindowVisibility()==View.VISIBLE&&isAttachedToWindow();
+            p.setColor(baseColor);p.setShader(null);
+            if(animateShine){
+                float progress=(android.os.SystemClock.uptimeMillis()%3600L)/3600f;
+                shineMatrix.setTranslate(0,1.28f-2.56f*progress);
+                shine.setLocalMatrix(shineMatrix);p.setShader(shine);
+            }
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.10f);
             p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
             if(direction==TurnCue.Direction.STRAIGHT){
                 c.drawLine(0,.39f,0,-.39f,p);c.drawLine(0,-.39f,-.18f,-.21f,p);c.drawLine(0,-.39f,.18f,-.21f,p);
             }else if(direction==TurnCue.Direction.UTURN){
-                Path a=new Path();a.moveTo(-.28f,.36f);a.lineTo(-.28f,-.06f);a.cubicTo(-.28f,-.51f,.27f,-.51f,.27f,-.06f);a.lineTo(.27f,.32f);
+                Path a=shape;a.rewind();a.moveTo(-.28f,.36f);a.lineTo(-.28f,-.06f);a.cubicTo(-.28f,-.51f,.27f,-.51f,.27f,-.06f);a.lineTo(.27f,.32f);
                 a.moveTo(.10f,.16f);a.lineTo(.27f,.34f);a.lineTo(.44f,.16f);c.drawPath(a,p);
             }else if(direction==TurnCue.Direction.ROUNDABOUT){
                 c.drawCircle(0,-.06f,.28f,p);c.drawLine(0,.38f,0,.22f,p);
@@ -254,7 +277,7 @@ final class DriveDashboard {
                 boolean sharp=direction==TurnCue.Direction.SHARP_LEFT||direction==TurnCue.Direction.SHARP_RIGHT;
                 boolean merge=direction==TurnCue.Direction.MERGE_LEFT||direction==TurnCue.Direction.MERGE_RIGHT;
                 boolean exit=direction==TurnCue.Direction.EXIT_LEFT||direction==TurnCue.Direction.EXIT_RIGHT;
-                Path a=new Path();a.moveTo(-.21f,.34f);a.lineTo(-.21f,-.02f);
+                Path a=shape;a.rewind();a.moveTo(-.21f,.34f);a.lineTo(-.21f,-.02f);
                 if(sharp){a.lineTo(-.21f,-.27f);a.lineTo(.34f,.08f);c.drawPath(a,p);c.drawLine(.34f,.08f,.15f,.12f,p);c.drawLine(.34f,.08f,.30f,-.12f,p);}
                 else {if(exit)c.drawLine(-.21f,.05f,-.21f,-.35f,p);
                     a.lineTo(.28f,-.38f);c.drawPath(a,p);
@@ -262,14 +285,15 @@ final class DriveDashboard {
                     c.drawLine(.28f,-.38f,.02f,-.38f,p);c.drawLine(.28f,-.38f,.25f,-.12f,p);}
             }else{
                 c.scale(direction.horizontalSide(),1);
-                Path a=new Path();a.moveTo(-.30f,.34f);
+                Path a=shape;a.rewind();a.moveTo(-.30f,.34f);
                 if(direction==TurnCue.Direction.KEEP_LEFT||direction==TurnCue.Direction.KEEP_RIGHT){a.lineTo(-.30f,.12f);a.lineTo(.34f,-.36f);}
                 else{a.lineTo(-.30f,-.12f);a.quadTo(-.30f,-.23f,-.18f,-.23f);a.lineTo(.36f,-.23f);}
                 if(direction==TurnCue.Direction.KEEP_LEFT||direction==TurnCue.Direction.KEEP_RIGHT){a.moveTo(.08f,-.36f);a.lineTo(.34f,-.36f);a.lineTo(.34f,-.10f);}
                 else{a.moveTo(.17f,-.42f);a.lineTo(.36f,-.23f);a.lineTo(.17f,-.04f);}
                 c.drawPath(a,p);
             }
-            c.restore();
+            c.restore();p.setShader(null);
+            if(animateShine)postInvalidateDelayed(50);
         }
     }
     private void navigation(){

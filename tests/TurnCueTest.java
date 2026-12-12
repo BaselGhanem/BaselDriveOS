@@ -33,6 +33,13 @@ public final class TurnCueTest {
         no("Left Lane Pharmacy","450 m");
         no("Turn right","Turn left");
         no("","");no("Airport Road","30 min • 24 km");
+        if(TurnCue.read("500 m","Turn right").isNear())throw new AssertionError("Far turn");
+        if(!TurnCue.read("120 m","Turn right").isNear())throw new AssertionError("Close turn");
+        if(!TurnCue.read("بعد ١٠٠ متر انعطف الى اليمين","").isNear())throw new AssertionError("Arabic distance");
+        if(!TurnCue.read("0.1 km","Turn left").isNear())throw new AssertionError("km conversion");
+        if(TurnCue.read("1,200 m","Turn left").isNear())throw new AssertionError("Ambiguous units");
+        if(TurnCue.read("Turn left","").isNear())throw new AssertionError("Unknown distance");
+        if(TurnCue.read("50 m","Continue straight").isNear())throw new AssertionError("Do not warn straight");
         for(TurnCue.Direction d:TurnCue.Direction.values()){
             int side=d.name().endsWith("LEFT")?-1:d.name().endsWith("RIGHT")?1:0;
             if(side!=d.horizontalSide())throw new AssertionError("Arrow side "+d);
