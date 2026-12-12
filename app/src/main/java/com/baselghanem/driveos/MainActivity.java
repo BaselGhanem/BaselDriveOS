@@ -175,6 +175,7 @@ public class MainActivity extends Activity {
     private void disconnected(){navPrompt.set(null);linked=false;runOnUiThread(()->{if(!closed&&dashboard!=null)dashboard.offline("بانتظار الاتصال");});}
     private android.content.SharedPreferences carPrefs(){return getSharedPreferences("drive_car_pairing",0);}
     private void clearCarPairing(){
+        if(dashboard!=null)dashboard.clearTrip();
         synchronized(pairingLock){
             pairEpoch++;
             carPrefs().edit().remove("token").commit();

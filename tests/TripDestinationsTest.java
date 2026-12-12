@@ -11,9 +11,10 @@ public final class TripDestinationsTest {
         check(!t.observe(false,12_500)&&t.active());
         check(!t.observe(true,15_000)&&t.active());
         check(!t.observe(false,17_500)&&t.active());
-        check(!t.observe(false,25_501)&&!t.active());
-        check(t.observe(true,30_000));
-        check(!t.observe(true,35_000));
+        check(!t.observe(false,25_000)&&t.active());
+        check(!t.observe(false,39_501)&&!t.active());
+        check(t.observe(true,40_000));
+        check(!t.observe(true,45_000));
         TripGate ready=new TripGate();
         check(!ready.observe(false,0)&&!ready.active());
         check(ready.observe(true,2500)&&ready.active());

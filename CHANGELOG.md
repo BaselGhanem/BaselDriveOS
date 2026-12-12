@@ -96,3 +96,7 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 ## 0.5.3-test
 - Above 300 m show continue as the current instruction and the actual turn as an upcoming preview. Keep amber and red labels consistent with the arrow, and tolerate a short distance dropout for the same turn. Show a newly drawn roundabout ring with exit number only when available. Companion unchanged.
 - Navigation regression fixtures and signed Android package checks passed. No head-unit hardware test.
+
+## 0.5.4-test
+- Keep the navigation card visible when the active trip briefly loses its maneuver or phone connection. Show the reason instead of an obsolete arrow; display the speed-only card after stable idle observations. Restore guidance automatically as soon as a fresh cue arrives. Companion unchanged.
+- Navigation continuity tests and APK signing passed. Physical head-unit connection is not verified.

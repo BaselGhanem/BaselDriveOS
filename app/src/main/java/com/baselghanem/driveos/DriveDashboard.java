@@ -26,7 +26,7 @@ final class DriveDashboard {
     private final Gauge gauge;
     private final FrameLayout cuePanel;
     private final TurnArrow cueArrow;
-    private final TextView cueCaption,cueText,cueDistance,cueSpeed,cueNext,gpsSource;
+    private final TextView cueCaption,cueText,cueDistance,cueSpeed,cueNext,cueWait,gpsSource;
     private TurnCue.Direction previousDirection;
     private TextView clock,date,battery,state,tripTitle,tripDetail,weatherTitle,weatherDetail,prayerTitle,prayerDetail,navTitle,navDetail;
     private BatteryGlyph batteryGlyph;
@@ -113,6 +113,9 @@ final class DriveDashboard {
         cuePanel.addView(cueStack,new FrameLayout.LayoutParams(-1,-1));
         cueCaption=text("اللفة الجاية",14,MUTED,true);cueCaption.setGravity(Gravity.CENTER);cueStack.addView(cueCaption);
         cueArrow=new TurnArrow(a);cueStack.addView(cueArrow,new LinearLayout.LayoutParams(-1,0,1));
+        cueWait=text("◌",45,TEAL,true);cueWait.setGravity(Gravity.CENTER);cueWait.setVisibility(View.GONE);
+        cueWait.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        cueStack.addView(cueWait,new LinearLayout.LayoutParams(-1,0,1));
         cueText=text("",27,WHITE,true);cueText.setGravity(Gravity.CENTER);cueText.setMaxLines(1);cueStack.addView(cueText);
         cueDistance=text("",25,TEAL,true);cueDistance.setGravity(Gravity.CENTER);cueDistance.setMaxLines(1);cueStack.addView(cueDistance);
         cueSpeed=text("",15,MUTED,true);cueSpeed.setGravity(Gravity.CENTER);cueSpeed.setMaxLines(1);cueStack.addView(cueSpeed);
@@ -205,11 +208,12 @@ final class DriveDashboard {
         root.postDelayed(this,1000-System.currentTimeMillis()%1000);
     }};
     View view(){return root;}
+    void clearTrip(){trips.clear();presentation.clear();}
     void close(){travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
         trips.lost();phoneOnline=false;requestSlot="";travelPrayer.hide();shortcuts.setVisibility(View.GONE);
         latest=new JSONObject();state.setText("○  "+status);state.setTextColor(0xffffd298);battery.setText("—%");batteryGlyph.update(-1,false);
-        tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");gauge.update(Double.NaN);navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null);
+        tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");gauge.update(Double.NaN);navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null,trips.panel(false,false,false));
     }
     void data(JSONObject d){
         latest=d;phoneOnline=true; state.setText("●  مزامنة مباشرة");state.setTextColor(TEAL);
@@ -233,8 +237,13 @@ final class DriveDashboard {
         TurnCue.Trip trip=TurnCue.trip(n,detail);
         TurnCue cue=TurnCue.read(n,detail);
         boolean detected=latest.optBoolean("navActive",!n.isEmpty()||!detail.isEmpty());
-        boolean started=trips.observe(detected,android.os.SystemClock.elapsedRealtime());
+        boolean access=latest.optBoolean("navAccess",detected);
+        boolean started=false;
+        if(detected||access)started=trips.observe(detected,android.os.SystemClock.elapsedRealtime());
+        else trips.lost();
         boolean active=trips.active();
+        TripGate.Panel panel=trips.panel(true,access,cue!=null);
+        if(n.isEmpty()&&active)navTitle.setText("بانتظار تحديث الملاحة");
         if(started){
             requestSlot="";
             travelPrayer.show();
@@ -254,7 +263,7 @@ final class DriveDashboard {
         tripDetail.setText(info.isEmpty()?(active?"المعلومات بتظهر عند توفرها":"ابدأ رحلة على الهاتف"):info);
         if(TurnCue.arrivalOnly(detail))navDetail.setText("");
         else navDetail.setText(detail.isEmpty()?(active?"من خرائط Google":latest.optBoolean("navAccess")?"ابدأ رحلة في خرائط Google على الهاتف":"من Companion، فعل ارشادات الخرائط"):detail);
-        showCue(cue,TurnCue.following(n,detail));
+        showCue(cue,TurnCue.following(n,detail),panel);
     }
     private void requestShortcut(String slot,java.util.function.Consumer<String> go){
         if(!phoneOnline||trips.active()||!latest.optBoolean("destProtocol")||!latest.optBoolean("navAccess"))return;
@@ -290,12 +299,33 @@ final class DriveDashboard {
         }
         shortcutNote.setText(note);
     }
-    private void showCue(TurnCue cue,TurnCue following){
-        cuePanel.setVisibility(cue==null?View.GONE:View.VISIBLE);
-        gauge.setVisibility(cue==null?View.VISIBLE:View.GONE);
-        gpsSource.setVisibility(cue==null?View.VISIBLE:View.GONE);
+    private void showCue(TurnCue cue,TurnCue following,TripGate.Panel panel){
+        boolean idle=panel==TripGate.Panel.IDLE;
+        boolean liveCue=panel==TripGate.Panel.LIVE&&cue!=null;
+        cuePanel.setVisibility(idle?View.GONE:View.VISIBLE);
+        gauge.setVisibility(idle?View.VISIBLE:View.GONE);
+        gpsSource.setVisibility(idle?View.VISIBLE:View.GONE);
+        cueArrow.setVisibility(liveCue?View.VISIBLE:View.GONE);
+        cueWait.setVisibility(!idle&&!liveCue?View.VISIBLE:View.GONE);
+        double speed=latest.optDouble("speedKmh",Double.NaN);
+        String speedLine="السرعة  "+(Double.isNaN(speed)||Double.isInfinite(speed)||speed<0?"—":Math.round(speed)+" كم/س");
+        if(!liveCue){
+            cueArrow.update(null,TurnCue.Stage.NORMAL,"");previousDirection=null;
+            cueNext.setVisibility(View.GONE);
+            if(idle){presentation.clear();return;}
+            cueCaption.setText("الملاحة");
+            cueCaption.setTextColor(MUTED);
+            cueText.setText(panel==TripGate.Panel.WAITING_PHONE?"انقطع الربط مع الهاتف":
+                panel==TripGate.Panel.WAITING_ACCESS?"الوصول للخرائط غير متاح":"بانتظار توجيه الخرائط");
+            cueText.setTextSize(19*scale);
+            cueDistance.setText(panel==TripGate.Panel.WAITING_PHONE?"عم نحاول نرجع الاتصال":"بيرجع السهم لما يوصل توجيه جديد");
+            cueDistance.setTextSize(14*scale);cueDistance.setTextColor(TEAL);
+            cueDistance.setVisibility(View.VISIBLE);
+            cueSpeed.setText(speedLine);
+            return;
+        }
+        cueText.setTextSize(27*scale);cueDistance.setTextSize(25*scale);
         TurnCue.Stage stage=presentation.update(cue,android.os.SystemClock.elapsedRealtime());
-        if(cue==null){cueArrow.update(null,TurnCue.Stage.NORMAL,"");cueNext.setVisibility(View.GONE);previousDirection=null;return;}
         boolean forward=NavPresentation.continueFirst(cue);
         boolean now=stage==TurnCue.Stage.NOW,near=stage==TurnCue.Stage.NEAR;
         TurnCue.Direction direction=forward?TurnCue.Direction.STRAIGHT:cue.direction;
@@ -312,8 +342,7 @@ final class DriveDashboard {
             previousDirection=direction;
         }
         cueText.setText(forward?"كمل دغري":cue.label());
-        double speed=latest.optDouble("speedKmh",Double.NaN);
-        cueSpeed.setText("السرعة  "+(Double.isNaN(speed)||Double.isInfinite(speed)||speed<0?"—":Math.round(speed)+" كم/س"));
+        cueSpeed.setText(speedLine);
         cueDistance.setText(cue.distance.isEmpty()?"":(now?"":"بعد ")+cue.distance);
         cueDistance.setVisibility(cue.distance.isEmpty()?View.GONE:View.VISIBLE);
         cueNext.setVisibility(forward||following!=null?View.VISIBLE:View.GONE);
