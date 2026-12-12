@@ -54,3 +54,9 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 ## 0.4.4-test — Automotive permissions separated
 - The car display only receives navigation guidance over the authenticated connection. Notification access, location and camera permissions, and Companion runtime services are now declared in the phone flavor only. The car release keeps its application ID, signing certificate, QR pairing and navigation cues.
 - Existing Companion 0.4.3 is unchanged. Automotive 0.4.4 was compiled and checked for launcher class, signer, and its three declared permissions. No Play Protect verdict or physical installation is assumed.
+
+## 0.4.5-test — dashboard and next-turn details
+- Separate normal, slight, sharp, keep, and side-specific merge or exit cues, as well as straight, U-turn, and roundabout. Directional drawing is explicitly LTR regardless of the display language. Generic or unsupported wording does not invent a side or exit number.
+- Keep real phone speed visible during a maneuver. The remaining card replaces the phone-location status card and shows ETA/remaining only when the navigation text explicitly labels it. No traffic database, speed-limit lookup or camera alert source has been added.
+- Add persistent volume controls, second-by-second clock, Arabic month names such as ديسمبر, compact battery glyph and weather glyphs based on the existing weather feed's code and daylight flag.
+- 0.4.5 is car-only. Reuses the 0.4.4 car permission profile, the established signing certificate and the existing Companion 0.4.3. Parser fixtures and launcher/manifest checks passed; visual behavior remains unverified on physical hardware.

@@ -18,7 +18,7 @@ import javax.net.ssl.HttpsURLConnection;
 
 /** Dashboard climate and prayer data. Only a coarse weather grid leaves the car. */
 final class DriveLiveContext {
-    private static final String WEATHER = "https://api.open-meteo.com/v1/forecast?current=temperature_2m,apparent_temperature,weather_code&timeformat=unixtime";
+    private static final String WEATHER = "https://api.open-meteo.com/v1/forecast?current=temperature_2m,apparent_temperature,weather_code,is_day&timeformat=unixtime";
     private static final double AMMAN_LAT = 31.95, AMMAN_LON = 35.93;
     // Old vehicle firmware commonly has pre-2022 Jordan time-zone rules.
     private static final TimeZone JORDAN = TimeZone.getTimeZone("GMT+03:00");
@@ -71,6 +71,9 @@ final class DriveLiveContext {
         running = false;
         handler.removeCallbacks(pulse);
     }
+
+    int weatherCode() { return weatherUsable()?weather.code:-1; }
+    int weatherDay() { return weatherUsable()?weather.day:-1; }
 
     String weatherTitle() {
         if (!weatherUsable()) return "الطقس";
@@ -211,7 +214,7 @@ final class DriveLiveContext {
         double temperature = c.getDouble("temperature_2m"), feels = c.getDouble("apparent_temperature");
         if (Double.isNaN(temperature) || temperature < -100 || temperature > 100 ||
             Double.isNaN(feels) || feels < -100 || feels > 100) throw new IllegalArgumentException("temperature");
-        return new Weather(sample * 1000, temperature, feels, c.getInt("weather_code"));
+        return new Weather(sample * 1000, temperature, feels, c.getInt("weather_code"), c.optInt("is_day",-1));
     }
 
     private static String condition(int code) {
@@ -252,8 +255,8 @@ final class DriveLiveContext {
     private static final class Weather {
         final long observed;
         final double temp, feels;
-        final int code;
-        Weather(long at, double t, double f, int c) { observed = at; temp = t; feels = f; code = c; }
+        final int code, day;
+        Weather(long at, double t, double f, int c, int d) { observed = at; temp = t; feels = f; code = c; day = d; }
     }
 
     private static final class Prayer {

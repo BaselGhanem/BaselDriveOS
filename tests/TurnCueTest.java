@@ -13,11 +13,30 @@ public final class TurnCueTest {
         ok("الزم اليمين","٢ كم",TurnCue.Direction.KEEP_RIGHT,"2 كم");
         ok("Continue straight","Main Street",TurnCue.Direction.STRAIGHT,"");
         ok("Make a U-turn","",TurnCue.Direction.UTURN,"");
-        no("Take the third exit at the roundabout","300 m");
+        ok("Take the third exit at the roundabout","300 m",TurnCue.Direction.ROUNDABOUT,"300 m");
+        ok("Slight right","250 m",TurnCue.Direction.SLIGHT_RIGHT,"250 m");
+        ok("Turn slightly left","",TurnCue.Direction.SLIGHT_LEFT,"");
+        ok("انحرف قليلا يمينا","400 م",TurnCue.Direction.SLIGHT_RIGHT,"400 م");
+        ok("Sharp left","",TurnCue.Direction.SHARP_LEFT,"");
+        ok("Keep right","",TurnCue.Direction.KEEP_RIGHT,"");
+        ok("Take the right exit","",TurnCue.Direction.EXIT_RIGHT,"");
+        ok("Merge onto Airport Road","",TurnCue.Direction.MERGE,"");
+        ok("Merge left","",TurnCue.Direction.MERGE_LEFT,"");
+        ok("At the roundabout, take the 2nd exit","",TurnCue.Direction.ROUNDABOUT,"");
+        if(!"2".equals(TurnCue.read("At the roundabout, take the 2nd exit","").exitNumber))throw new AssertionError("Exit number");
+        if(!"20 min · 14 km".equals(TurnCue.routeProgress("Turn right","Remaining time: 20 min • Remaining distance: 14 km")))throw new AssertionError("Remaining summary");
+        if(!"18:25".equals(TurnCue.routeProgress("","الوصول المتوقع: 18:25")))throw new AssertionError("ETA");
+        if(!TurnCue.routeProgress("400 m","Turn left").isEmpty())throw new AssertionError("Maneuver distance must not be trip distance");
+        if(!TurnCue.routeProgress("","30 min • 24 km").isEmpty())throw new AssertionError("Unlabeled numbers");
+        no("Slight breeze from the right","Amman Road");
         no("Your destination is on the right","Left Street");
         no("Left Lane Pharmacy","450 m");
         no("Turn right","Turn left");
         no("","");no("Airport Road","30 min • 24 km");
+        for(TurnCue.Direction d:TurnCue.Direction.values()){
+            int side=d.name().endsWith("LEFT")?-1:d.name().endsWith("RIGHT")?1:0;
+            if(side!=d.horizontalSide())throw new AssertionError("Arrow side "+d);
+        }
         System.out.println("PASS: explicit turns, distances, ambiguity, ETA and misleading-text rejection");
     }
 }

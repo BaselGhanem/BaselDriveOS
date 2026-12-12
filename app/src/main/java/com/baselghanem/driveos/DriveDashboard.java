@@ -26,12 +26,19 @@ final class DriveDashboard {
     private final Gauge gauge;
     private final FrameLayout cuePanel;
     private final TurnArrow cueArrow;
-    private final TextView cueText,cueDistance,gpsSource;
-    private TextView clock,date,battery,charging,gps,state,age,weatherTitle,weatherDetail,prayerTitle,prayerDetail,navTitle,navDetail;
+    private final TextView cueText,cueDistance,cueSpeed,gpsSource;
+    private TextView clock,date,battery,state,tripTitle,tripDetail,weatherTitle,weatherDetail,prayerTitle,prayerDetail,navTitle,navDetail;
+    private BatteryGlyph batteryGlyph;
+    private WeatherGlyph weatherGlyph;
     private DriveLiveContext live;
     private JSONObject latest=new JSONObject();
-    private final SimpleDateFormat clockFmt=new SimpleDateFormat("HH:mm",Locale.US);
-    private final SimpleDateFormat dateFmt=new SimpleDateFormat("EEEE، d MMMM",new Locale("ar","JO"));
+    private final SimpleDateFormat clockFmt=new SimpleDateFormat("HH:mm:ss",Locale.US);
+    private final SimpleDateFormat dateFmt=localDate();
+    private static SimpleDateFormat localDate(){
+        java.text.DateFormatSymbols symbols=new java.text.DateFormatSymbols(new Locale("ar","JO"));
+        symbols.setMonths(new String[]{"يناير","فبراير","مارس","ابريل","مايو","يونيو","يوليو","اغسطس","سبتمبر","اكتوبر","نوفمبر","ديسمبر",""});
+        return new SimpleDateFormat("EEEE، d MMMM",symbols);
+    }
 
     DriveDashboard(Activity a,Runnable setup,Runnable update,Runnable maps,Runnable disconnect){
         this.a=a;
@@ -56,6 +63,14 @@ final class DriveDashboard {
         state.setPadding(dp(15),0,dp(15),0);state.setGravity(Gravity.CENTER);
         state.setBackground(panel(8,0xff163938,0xff102725,0xff2e4b4c));
         header.addView(state,new LinearLayout.LayoutParams(-2,dp(34)));
+        LinearLayout batteryChip=row();
+        batteryChip.setBackground(panel(8,0xff163232,0xff0a1a1b,0xff2e4b4c));
+        batteryChip.setPadding(dp(8),0,dp(8),0);
+        batteryGlyph=new BatteryGlyph(a);
+        batteryChip.addView(batteryGlyph,new LinearLayout.LayoutParams(dp(26),dp(20)));
+        battery=text("—%",14,WHITE,true);battery.setTextDirection(View.TEXT_DIRECTION_LTR);battery.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-1);bp.leftMargin=dp(6);batteryChip.addView(battery,bp);
+        LinearLayout.LayoutParams chip=new LinearLayout.LayoutParams(-2,dp(34));chip.leftMargin=dp(7);header.addView(batteryChip,chip);
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout body=wide?row():column();
         body.setGravity(Gravity.TOP);
@@ -72,7 +87,6 @@ final class DriveDashboard {
         else body.addView(rail,new LinearLayout.LayoutParams(-1,dp(74)));
         railAction(rail,wide,"⌂","الرئيسية",true,()->{if(!wide)((ScrollView)body.getParent()).smoothScrollTo(0,0);else body.requestFocus();});
         railAction(rail,wide,"⌖","خرائط",false,this::navigation);
-        railAction(rail,wide,"♫","الصوت",false,this::audio);
         railAction(rail,wide,"▦","التطبيقات",false,this::apps);
         railAction(rail,wide,"⚙","الاعدادات",false,()->settings(setup,update,disconnect));
 
@@ -92,6 +106,7 @@ final class DriveDashboard {
         cueArrow=new TurnArrow(a);cueStack.addView(cueArrow,new LinearLayout.LayoutParams(-1,0,1));
         cueText=text("",27,WHITE,true);cueText.setGravity(Gravity.CENTER);cueText.setMaxLines(1);cueStack.addView(cueText);
         cueDistance=text("",19,TEAL,true);cueDistance.setGravity(Gravity.CENTER);cueDistance.setMaxLines(1);cueStack.addView(cueDistance);
+        cueSpeed=text("",15,MUTED,true);cueSpeed.setGravity(Gravity.CENTER);cueSpeed.setMaxLines(1);cueStack.addView(cueSpeed);
         visual.addView(cuePanel,new FrameLayout.LayoutParams(-1,-1));cuePanel.setVisibility(View.GONE);
         scenic.addView(visual,new LinearLayout.LayoutParams(-1,0,1));
         cardAction(scenic,"⌖   الملاحة المباشرة",this::navigation,dp(60),true);
@@ -108,12 +123,17 @@ final class DriveDashboard {
 
         LinearLayout quick=row();LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-1,dp(67));qp.topMargin=dp(10);
         center.addView(quick,qp);
-        action(quick,"♫  الصوت",this::audio,false);
+        TextView less=button("−",()->volume(AudioManager.ADJUST_LOWER),false);
+        less.setContentDescription("توطية الصوت");less.setTextSize(26*scale);
+        TextView more=button("+",()->volume(AudioManager.ADJUST_RAISE),false);
+        more.setContentDescription("تعلية الصوت");more.setTextSize(26*scale);
+        LinearLayout.LayoutParams volumeA=new LinearLayout.LayoutParams(0,-1,.8f);volumeA.rightMargin=dp(4);quick.addView(less,volumeA);
+        LinearLayout.LayoutParams volumeB=new LinearLayout.LayoutParams(0,-1,.8f);volumeB.rightMargin=dp(4);quick.addView(more,volumeB);
         action(quick,"▦  التطبيقات",this::apps,false);
         LinearLayout location=card(0xff14272f,0xff0a161a);
-        location.addView(text("الموقع من الهاتف",14,TEAL,true));
-        gps=text("غير متاح",22,WHITE,true);location.addView(gps);
-        age=text("—",13,MUTED,false);location.addView(age);
+        location.addView(text("باقي للوصول",14,TEAL,true));
+        tripTitle=text("ما في رحلة نشطة",20,WHITE,true);tripTitle.setMaxLines(2);location.addView(tripTitle);
+        tripDetail=text("المعلومات بتظهر حسب اللي بترسله خرائط Google",13,MUTED,false);tripDetail.setMaxLines(2);location.addView(tripDetail);
         LinearLayout.LayoutParams loc=wide?new LinearLayout.LayoutParams(-1,0,.95f):new LinearLayout.LayoutParams(-1,-2);
         loc.topMargin=dp(10); center.addView(location,loc);
 
@@ -122,24 +142,21 @@ final class DriveDashboard {
         if(wide)rp.leftMargin=dp(12);else rp.topMargin=dp(12);body.addView(right,rp);
         LinearLayout time=card(0xff162d31,0xff0b1c21);
         time.addView(text("الوقت المحلي",14,TEAL,true));
-        clock=text("--:--",40,WHITE,true);clock.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);clock.setTextDirection(View.TEXT_DIRECTION_LTR);
+        clock=text("--:--:--",33,WHITE,true);clock.setMaxLines(1);clock.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));clock.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);clock.setTextDirection(View.TEXT_DIRECTION_LTR);
         time.addView(clock);
         date=text("—",15,MUTED,false);time.addView(date);
         right.addView(time,wide?new LinearLayout.LayoutParams(-1,0,1.1f):new LinearLayout.LayoutParams(-1,-2));
 
         LinearLayout weather=card(0xff193638,0xff0b1d22);
-        weatherTitle=text("طقس عمان",19,WHITE,true);weather.addView(weatherTitle);
+        LinearLayout weatherRow=row();
+        weatherGlyph=new WeatherGlyph(a);weatherRow.addView(weatherGlyph,new LinearLayout.LayoutParams(dp(39),dp(39)));
+        weatherTitle=text("طقس عمان",18,WHITE,true);weatherRow.addView(weatherTitle,new LinearLayout.LayoutParams(0,-2,1));weather.addView(weatherRow);
         weatherDetail=text("جاري التحقق",13,MUTED,false);weather.addView(weatherDetail);
         LinearLayout.LayoutParams wp=wide?new LinearLayout.LayoutParams(-1,0,.88f):new LinearLayout.LayoutParams(-1,-2);wp.topMargin=dp(8);right.addView(weather,wp);
         LinearLayout prayer=card(0xff142c29,0xff0b1b1a);
         prayerTitle=text("الصلاة القادمة",18,WHITE,true);prayer.addView(prayerTitle);
         prayerDetail=text("جاري التحقق",13,MUTED,false);prayer.addView(prayerDetail);
         LinearLayout.LayoutParams pp=wide?new LinearLayout.LayoutParams(-1,0,.88f):new LinearLayout.LayoutParams(-1,-2);pp.topMargin=dp(8);right.addView(prayer,pp);
-        LinearLayout power=card(0xff163232,0xff0a1a1b);
-        battery=text("الهاتف —",19,WHITE,true);power.addView(battery);
-        charging=text("غير متصل",12,MUTED,false);power.addView(charging);
-        LinearLayout.LayoutParams plp=wide?new LinearLayout.LayoutParams(-1,0,.65f):new LinearLayout.LayoutParams(-1,-2);
-        plp.topMargin=dp(8);right.addView(power,plp);
         live=new DriveLiveContext(a,this::refreshLive);
         live.start();refreshLive();
         tick.run();
@@ -148,37 +165,38 @@ final class DriveDashboard {
     private final Runnable tick=new Runnable(){public void run(){
         if(a.isFinishing())return;
         Date now=new Date();clock.setText(clockFmt.format(now));date.setText(dateFmt.format(now));
-        root.postDelayed(this,1000);
+        root.postDelayed(this,1000-System.currentTimeMillis()%1000);
     }};
     View view(){return root;}
     void close(){root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
-        latest=new JSONObject();state.setText("○  "+status);state.setTextColor(0xffffd298);battery.setText("الهاتف —");charging.setText("غير متصل");
-        gps.setText("بانتظار الاتصال");age.setText("سيتم تحديث الموقع تلقائيا");gauge.update(Double.NaN);navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");showCue(null);
+        latest=new JSONObject();state.setText("○  "+status);state.setTextColor(0xffffd298);battery.setText("—%");batteryGlyph.update(-1,false);
+        tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");gauge.update(Double.NaN);navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");showCue(null);
     }
     void data(JSONObject d){
         latest=d; state.setText("●  مزامنة مباشرة");state.setTextColor(TEAL);
-        int p=d.optInt("battery",-1);battery.setText(p>=0&&p<=100?"الهاتف  "+p+"%":"الهاتف —");
-        charging.setText(p<0?"لا توجد قراءة":d.optBoolean("charging")?"قيد الشحن":"من بطارية الهاتف");
-        if(d.has("lat")&&d.has("lon")){
-            if(live!=null && d.optLong("ageSeconds",Long.MAX_VALUE)<=60)live.setLocation(d.optDouble("lat"),d.optDouble("lon"));
-            gps.setText(d.optLong("ageSeconds")<=30?"الموقع متاح":"اخر موقع معروف");age.setText("عمر القراءة: "+d.optLong("ageSeconds")+" ث");
-        }else{gps.setText("بانتظار قراءة الموقع");age.setText(d.optString("gpsState","تحقق من اذن الموقع على الهاتف"));}
+        int p=d.optInt("battery",-1);battery.setText(p>=0&&p<=100?p+"%":"—%");
+        batteryGlyph.update(p,d.optBoolean("charging"));
+        if(d.has("lat")&&d.has("lon")&&live!=null&&d.optLong("ageSeconds",Long.MAX_VALUE)<=60)
+            live.setLocation(d.optDouble("lat"),d.optDouble("lon"));
         gauge.update(d.optDouble("speedKmh",Double.NaN));
         refreshNavigation();
     }
 
     private void refreshLive(){
         if(live==null)return;
-        weatherTitle.setText(live.weatherTitle());weatherDetail.setText(live.weatherDetail());
+        weatherTitle.setText(live.weatherTitle());weatherDetail.setText(live.weatherDetail());weatherGlyph.update(live.weatherCode(),live.weatherDay());
         prayerTitle.setText(live.prayerTitle());prayerDetail.setText(live.prayerDetail());
     }
     private void refreshNavigation(){
         String n=latest.optString("navTitle","");
         navTitle.setText(n.isEmpty()?"لا توجد معلومات ملاحة":n);
         String detail=latest.optString("navDetail","");
+        String progress=TurnCue.routeProgress(n,detail);
+        tripTitle.setText(!progress.isEmpty()?progress:(n.isEmpty()&&detail.isEmpty()?"ما في رحلة نشطة":"ما وصل وقت الوصول"));
+        tripDetail.setText(!progress.isEmpty()?"من ارشادات الهاتف":"تظهر المدة او المسافة عند توفرها");
         navDetail.setText(detail.isEmpty()?(latest.optBoolean("navAccess")?"ابدأ رحلة في خرائط Google على الهاتف":"من Companion، فعل ارشادات الخرائط"):detail);
-        showCue(TurnCue.read(n,detail));
+        showCue(TurnCue.read(n,latest.optString("navDetail","")));
     }
     private void showCue(TurnCue cue){
         cuePanel.setVisibility(cue==null?View.GONE:View.VISIBLE);
@@ -186,14 +204,16 @@ final class DriveDashboard {
         gpsSource.setVisibility(cue==null?View.VISIBLE:View.GONE);
         if(cue==null)return;
         cueArrow.update(cue.direction);
-        cueText.setText(cue.direction.label);
+        cueText.setText(cue.label());
+        double speed=latest.optDouble("speedKmh",Double.NaN);
+        cueSpeed.setText("السرعة  "+(Double.isNaN(speed)||Double.isInfinite(speed)||speed<0?"—":Math.round(speed)+" كم/س"));
         cueDistance.setText(cue.distance.isEmpty()?"":"بعد "+cue.distance);
         cueDistance.setVisibility(cue.distance.isEmpty()?View.GONE:View.VISIBLE);
     }
     private static final class TurnArrow extends View{
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private TurnCue.Direction direction;
-        TurnArrow(Context context){super(context);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        TurnArrow(Context context){super(context);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
         void update(TurnCue.Direction d){if(direction!=d){direction=d;invalidate();}}
         @Override protected void onDraw(Canvas c){
             if(direction==null)return;
@@ -207,8 +227,33 @@ final class DriveDashboard {
             }else if(direction==TurnCue.Direction.UTURN){
                 Path a=new Path();a.moveTo(-.28f,.36f);a.lineTo(-.28f,-.06f);a.cubicTo(-.28f,-.51f,.27f,-.51f,.27f,-.06f);a.lineTo(.27f,.32f);
                 a.moveTo(.10f,.16f);a.lineTo(.27f,.34f);a.lineTo(.44f,.16f);c.drawPath(a,p);
+            }else if(direction==TurnCue.Direction.ROUNDABOUT){
+                c.drawCircle(0,-.06f,.28f,p);c.drawLine(0,.38f,0,.22f,p);
+                c.drawLine(-.09f,.35f,0,.22f,p);c.drawLine(.09f,.35f,0,.22f,p);
+            }else if(direction==TurnCue.Direction.EXIT){
+                c.drawRoundRect(-.37f,-.27f,.37f,.18f,.05f,.05f,p);
+                c.drawLine(-.14f,.19f,-.14f,.39f,p);c.drawLine(.14f,.19f,.14f,.39f,p);
+                c.drawLine(-.19f,-.04f,.19f,-.04f,p);
+            }else if(direction==TurnCue.Direction.MERGE){
+                c.drawLine(0,.39f,0,-.39f,p);c.drawLine(-.28f,.35f,0,.05f,p);
+                c.drawLine(.28f,.35f,0,.05f,p);
+                c.drawLine(0,-.39f,-.16f,-.23f,p);c.drawLine(0,-.39f,.16f,-.23f,p);
+            }else if(direction==TurnCue.Direction.SLIGHT_LEFT||direction==TurnCue.Direction.SLIGHT_RIGHT||
+                     direction==TurnCue.Direction.SHARP_LEFT||direction==TurnCue.Direction.SHARP_RIGHT||
+                     direction==TurnCue.Direction.MERGE_LEFT||direction==TurnCue.Direction.MERGE_RIGHT||
+                     direction==TurnCue.Direction.EXIT_LEFT||direction==TurnCue.Direction.EXIT_RIGHT){
+                c.scale(direction.horizontalSide(),1);
+                boolean sharp=direction==TurnCue.Direction.SHARP_LEFT||direction==TurnCue.Direction.SHARP_RIGHT;
+                boolean merge=direction==TurnCue.Direction.MERGE_LEFT||direction==TurnCue.Direction.MERGE_RIGHT;
+                boolean exit=direction==TurnCue.Direction.EXIT_LEFT||direction==TurnCue.Direction.EXIT_RIGHT;
+                Path a=new Path();a.moveTo(-.21f,.34f);a.lineTo(-.21f,-.02f);
+                if(sharp){a.lineTo(-.21f,-.27f);a.lineTo(.34f,.08f);c.drawPath(a,p);c.drawLine(.34f,.08f,.15f,.12f,p);c.drawLine(.34f,.08f,.30f,-.12f,p);}
+                else {if(exit)c.drawLine(-.21f,.05f,-.21f,-.35f,p);
+                    a.lineTo(.28f,-.38f);c.drawPath(a,p);
+                    if(merge)c.drawLine(.27f,.27f,.04f,-.16f,p);
+                    c.drawLine(.28f,-.38f,.02f,-.38f,p);c.drawLine(.28f,-.38f,.25f,-.12f,p);}
             }else{
-                if(direction==TurnCue.Direction.LEFT||direction==TurnCue.Direction.KEEP_LEFT)c.scale(-1,1);
+                c.scale(direction.horizontalSide(),1);
                 Path a=new Path();a.moveTo(-.30f,.34f);
                 if(direction==TurnCue.Direction.KEEP_LEFT||direction==TurnCue.Direction.KEEP_RIGHT){a.lineTo(-.30f,.12f);a.lineTo(.34f,-.36f);}
                 else{a.lineTo(-.30f,-.12f);a.quadTo(-.30f,-.23f,-.18f,-.23f);a.lineTo(.36f,-.23f);}
@@ -244,15 +289,55 @@ final class DriveDashboard {
             else Toast.makeText(a,"مثبت على الهاتف؛ التشغيل عن بعد غير متاح حاليا",Toast.LENGTH_SHORT).show();
         }).setNegativeButton("اغلاق",null).show();
     }
-    private void audio(){
+    private void volume(int direction){
         AudioManager am=(AudioManager)a.getSystemService(Context.AUDIO_SERVICE);
         if(am==null)return;
-        String[] options={"رفع صوت الوسائط","خفض صوت الوسائط"};
-        AlertDialog dialog=new AlertDialog.Builder(a).setTitle("صوت الشاشة").setItems(options,(d,i)->{
-            try{am.adjustStreamVolume(AudioManager.STREAM_MUSIC,i==0?AudioManager.ADJUST_RAISE:AudioManager.ADJUST_LOWER,AudioManager.FLAG_SHOW_UI);}
-            catch(RuntimeException ex){Toast.makeText(a,"تعذر تعديل صوت الوسائط",Toast.LENGTH_SHORT).show();}
-        }).setNegativeButton("اغلاق",null).create();
-        dialog.show();
+        try{am.adjustStreamVolume(AudioManager.STREAM_MUSIC,direction,0);}
+        catch(RuntimeException ex){Toast.makeText(a,"تعذر تعديل صوت الوسائط",Toast.LENGTH_SHORT).show();}
+    }
+
+    private static final class BatteryGlyph extends View{
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int level=-1;private boolean charging;
+        BatteryGlyph(Context c){super(c);}
+        void update(int n,boolean c){
+            level=n>=0&&n<=100?n:-1;charging=c&&level>=0;
+            setContentDescription(level<0?"بطارية الهاتف غير متاحة":"بطارية الهاتف "+level+" بالمئة"+(charging?"، قيد الشحن":""));
+            invalidate();
+        }
+        protected void onDraw(Canvas c){
+            c.save();c.scale(getWidth()/30f,getHeight()/22f);
+            p.setColor(MUTED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);c.drawRoundRect(1.2f,4,26,18,3,3,p);
+            p.setStyle(Paint.Style.FILL);c.drawRoundRect(27,8,29.2f,14,1,1,p);
+            if(level>=0){p.setColor(level<=20?0xffffd298:TEAL);c.drawRoundRect(3.4f,6.2f,3.4f+20.2f*level/100f,15.8f,1,1,p);}
+            if(charging){p.setColor(INK);p.setStrokeWidth(2);c.drawLine(15,6,12,11,p);c.drawLine(12,11,16,11,p);c.drawLine(16,11,13,16,p);}
+            c.restore();
+        }
+    }
+    private static final class WeatherGlyph extends View{
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private int code=-1,day=-1;
+        WeatherGlyph(Context c){super(c);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        void update(int c,int d){if(code!=c||day!=d){code=c;day=d;invalidate();}}
+        protected void onDraw(Canvas c){
+            c.save();float z=Math.min(getWidth(),getHeight())/48f;c.translate(getWidth()/2f,getHeight()/2f);c.scale(z,z);
+            p.setStyle(Paint.Style.FILL);p.setStrokeWidth(2);p.setStrokeCap(Paint.Cap.ROUND);
+            if(code<0){p.setColor(MUTED);c.drawLine(-7,0,7,0,p);c.restore();return;}
+            if(code<=2){
+                float x=code==0?0:-7,y=code==0?0:-6;
+                if(day==0){p.setColor(0xffb8d8ff);c.drawCircle(x,y,9,p);p.setColor(0xff152d30);c.drawCircle(x+4,y-4,8,p);}
+                else if(day==1){p.setColor(0xffffd47a);c.drawCircle(x,y,7,p);
+                    for(int i=0;i<8;i++){double a=i*Math.PI/4;c.drawLine(x+(float)Math.cos(a)*10,y+(float)Math.sin(a)*10,x+(float)Math.cos(a)*13,y+(float)Math.sin(a)*13,p);}
+                }else{p.setColor(0xffd2e4ed);c.drawCircle(x,y,7,p);}
+            }
+            if(code>0){
+                p.setColor(0xffcfdee8);c.drawCircle(-8,3,6,p);c.drawCircle(0,0,8,p);c.drawCircle(8,3,6,p);c.drawRoundRect(-13,3,13,10,5,5,p);
+                if(code==45||code==48){p.setColor(MUTED);c.drawLine(-12,14,12,14,p);c.drawLine(-8,18,8,18,p);}
+                else if((code>=71&&code<=77)||code==85||code==86){p.setColor(WHITE);for(int x=-8;x<=8;x+=8){c.drawLine(x-2,16,x+2,16,p);c.drawLine(x,14,x,18,p);}}
+                else if(code>=95){p.setColor(0xffffd47a);Path b=new Path();b.moveTo(2,10);b.lineTo(-4,17);b.lineTo(1,17);b.lineTo(-2,23);b.lineTo(7,14);b.lineTo(3,14);b.close();c.drawPath(b,p);}
+                else if(code>=51){p.setColor(0xff6bcafa);for(int x=-8;x<=8;x+=8)c.drawLine(x,14,x-2,code<61?17:20,p);}
+            }
+            c.restore();
+        }
     }
 
     private int dp(float x){return Math.round(x*scale*a.getResources().getDisplayMetrics().density);}
