@@ -24,6 +24,9 @@ final class DriveDashboard {
     private final Typeface arabic;
     private final float scale;
     private final Gauge gauge;
+    private final FrameLayout cuePanel;
+    private final TurnArrow cueArrow;
+    private final TextView cueText,cueDistance,gpsSource;
     private TextView clock,date,battery,charging,gps,state,age,weatherTitle,weatherDetail,prayerTitle,prayerDetail,navTitle,navDetail;
     private DriveLiveContext live;
     private JSONObject latest=new JSONObject();
@@ -79,9 +82,17 @@ final class DriveDashboard {
         FrameLayout visual=new FrameLayout(a);
         gauge=new Gauge(a);
         visual.addView(gauge,new FrameLayout.LayoutParams(-1,-1));
-        TextView source=text("GPS  •  من الهاتف",12,0xffdcf5f4,true);
-        source.setGravity(Gravity.CENTER);
-        FrameLayout.LayoutParams sy=new FrameLayout.LayoutParams(-1,dp(31),Gravity.BOTTOM);visual.addView(source,sy);
+        gpsSource=text("GPS  •  من الهاتف",12,0xffdcf5f4,true);
+        gpsSource.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams sy=new FrameLayout.LayoutParams(-1,dp(31),Gravity.BOTTOM);visual.addView(gpsSource,sy);
+        cuePanel=new FrameLayout(a);cuePanel.setBackground(panel(20,0xff163934,0xff091e24,0xff447f75));
+        LinearLayout cueStack=column();cueStack.setGravity(Gravity.CENTER);cueStack.setPadding(dp(8),dp(10),dp(8),dp(12));
+        cuePanel.addView(cueStack,new FrameLayout.LayoutParams(-1,-1));
+        TextView cueCaption=text("اللفة الجاية",14,MUTED,true);cueCaption.setGravity(Gravity.CENTER);cueStack.addView(cueCaption);
+        cueArrow=new TurnArrow(a);cueStack.addView(cueArrow,new LinearLayout.LayoutParams(-1,0,1));
+        cueText=text("",27,WHITE,true);cueText.setGravity(Gravity.CENTER);cueText.setMaxLines(1);cueStack.addView(cueText);
+        cueDistance=text("",19,TEAL,true);cueDistance.setGravity(Gravity.CENTER);cueDistance.setMaxLines(1);cueStack.addView(cueDistance);
+        visual.addView(cuePanel,new FrameLayout.LayoutParams(-1,-1));cuePanel.setVisibility(View.GONE);
         scenic.addView(visual,new LinearLayout.LayoutParams(-1,0,1));
         cardAction(scenic,"⌖   الملاحة المباشرة",this::navigation,dp(60),true);
 
@@ -143,7 +154,7 @@ final class DriveDashboard {
     void close(){root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
         latest=new JSONObject();state.setText("○  "+status);state.setTextColor(0xffffd298);battery.setText("الهاتف —");charging.setText("غير متصل");
-        gps.setText("بانتظار الاتصال");age.setText("سيتم تحديث الموقع تلقائيا");gauge.update(Double.NaN);navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");
+        gps.setText("بانتظار الاتصال");age.setText("سيتم تحديث الموقع تلقائيا");gauge.update(Double.NaN);navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");showCue(null);
     }
     void data(JSONObject d){
         latest=d; state.setText("●  مزامنة مباشرة");state.setTextColor(TEAL);
@@ -165,7 +176,48 @@ final class DriveDashboard {
     private void refreshNavigation(){
         String n=latest.optString("navTitle","");
         navTitle.setText(n.isEmpty()?"لا توجد معلومات ملاحة":n);
-        navDetail.setText(latest.optString("navDetail",latest.optBoolean("navAccess")?"ابدأ رحلة في خرائط Google على الهاتف":"فعل مشاركة اشعارات الخرائط من Companion"));
+        String detail=latest.optString("navDetail","");
+        navDetail.setText(detail.isEmpty()?(latest.optBoolean("navAccess")?"ابدأ رحلة في خرائط Google على الهاتف":"من Companion، فعل ارشادات الخرائط"):detail);
+        showCue(TurnCue.read(n,detail));
+    }
+    private void showCue(TurnCue cue){
+        cuePanel.setVisibility(cue==null?View.GONE:View.VISIBLE);
+        gauge.setVisibility(cue==null?View.VISIBLE:View.GONE);
+        gpsSource.setVisibility(cue==null?View.VISIBLE:View.GONE);
+        if(cue==null)return;
+        cueArrow.update(cue.direction);
+        cueText.setText(cue.direction.label);
+        cueDistance.setText(cue.distance.isEmpty()?"":"بعد "+cue.distance);
+        cueDistance.setVisibility(cue.distance.isEmpty()?View.GONE:View.VISIBLE);
+    }
+    private static final class TurnArrow extends View{
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private TurnCue.Direction direction;
+        TurnArrow(Context context){super(context);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        void update(TurnCue.Direction d){if(direction!=d){direction=d;invalidate();}}
+        @Override protected void onDraw(Canvas c){
+            if(direction==null)return;
+            float z=Math.min(getWidth(),getHeight())*.8f;
+            if(z<=0)return;
+            c.save();c.translate(getWidth()/2f,getHeight()/2f);c.scale(z,z);
+            p.setColor(TEAL);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.10f);
+            p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+            if(direction==TurnCue.Direction.STRAIGHT){
+                c.drawLine(0,.39f,0,-.39f,p);c.drawLine(0,-.39f,-.18f,-.21f,p);c.drawLine(0,-.39f,.18f,-.21f,p);
+            }else if(direction==TurnCue.Direction.UTURN){
+                Path a=new Path();a.moveTo(-.28f,.36f);a.lineTo(-.28f,-.06f);a.cubicTo(-.28f,-.51f,.27f,-.51f,.27f,-.06f);a.lineTo(.27f,.32f);
+                a.moveTo(.10f,.16f);a.lineTo(.27f,.34f);a.lineTo(.44f,.16f);c.drawPath(a,p);
+            }else{
+                if(direction==TurnCue.Direction.LEFT||direction==TurnCue.Direction.KEEP_LEFT)c.scale(-1,1);
+                Path a=new Path();a.moveTo(-.30f,.34f);
+                if(direction==TurnCue.Direction.KEEP_LEFT||direction==TurnCue.Direction.KEEP_RIGHT){a.lineTo(-.30f,.12f);a.lineTo(.34f,-.36f);}
+                else{a.lineTo(-.30f,-.12f);a.quadTo(-.30f,-.23f,-.18f,-.23f);a.lineTo(.36f,-.23f);}
+                if(direction==TurnCue.Direction.KEEP_LEFT||direction==TurnCue.Direction.KEEP_RIGHT){a.moveTo(.08f,-.36f);a.lineTo(.34f,-.36f);a.lineTo(.34f,-.10f);}
+                else{a.moveTo(.17f,-.42f);a.lineTo(.36f,-.23f);a.lineTo(.17f,-.04f);}
+                c.drawPath(a,p);
+            }
+            c.restore();
+        }
     }
     private void navigation(){
         new AlertDialog.Builder(a).setTitle("الملاحة من Google Maps").setMessage(navTitle.getText()+"\n"+navDetail.getText()).setPositiveButton("اغلاق",null).show();

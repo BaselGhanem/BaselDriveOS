@@ -37,7 +37,7 @@ final class CompanionDashboard {
     };
 
     CompanionDashboard(Activity a,Runnable pairing,Runnable permissions,Runnable diagnostics,
-                       Runnable update,Runnable disconnect) {
+                       Runnable update,Runnable disconnect,Runnable mapsAccess) {
         this.a=a;
         Typeface font;
         try { font=Typeface.createFromAsset(a.getAssets(),"Almarai-Regular.ttf"); }
@@ -140,6 +140,12 @@ final class CompanionDashboard {
         sync.setEllipsize(TextUtils.TruncateAt.END);
         transfer.addView(sync);
 
+        LinearLayout maps=tile(false);
+        maps.setContentDescription("ارشادات خرائط Google");
+        maps.addView(text("ارشادات خرائط Google  ‹",16,TEAL,true));
+        maps.addView(text("اظهار اللفة القادمة من ملاحة هاتفك",13,MUTED,false));
+        maps.setOnClickListener(v->mapsAccess.run());
+        append(body,maps,10);
         LinearLayout actions=row();
         append(body,actions,10);
         weighted(actions,action("◇","التشخيص",diagnostics),0);

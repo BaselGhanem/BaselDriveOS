@@ -41,3 +41,8 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 - Opt-in Maps navigation notification text and installed phone launcher app names. No remote app launch, full map rendering or turn-by-turn guarantee.
 - Weather from Open-Meteo using coarse grid and explicit Amman fallback; offline approximate prayer times and countdown. Cached/expired weather is labeled.
 - Both APKs compiled and verified with prior test signing certificate; Galaxy and head-unit validation pending.
+
+## 0.4.2-test
+- Display a large maneuver arrow in place of the speed display during an explicitly recognized Google Maps notification. Distance is shown only if explicitly available. Restore speed when no current maneuver is recognized or the phone disconnects, preserving the original notification text.
+- Add a direct Google Maps guidance control to the Companion dashboard. The existing opt-in and Android notification-access permission stay in effect.
+- No Google API, screen GPS, root access, firmware change or paid service. Parsing is limited to clear Arabic and English notification wording.

@@ -118,16 +118,7 @@ public class MainActivity extends Activity {
           Switch apps=new Switch(this);apps.setText("مشاركة اسماء تطبيقات الهاتف");apps.setPadding(0,dp(12),0,dp(12));apps.setChecked(prefs.getBoolean("share_apps",false));left.addView(apps);
           apps.setOnCheckedChangeListener((button,checked)->prefs.edit().putBoolean("share_apps",checked).apply());
           Button nav=action("مزامنة ارشادات خرائط Google",false);left.addView(nav);
-          nav.setOnClickListener(v->{
-              boolean on=prefs.getBoolean("maps_navigation",false);
-              new android.app.AlertDialog.Builder(this).setTitle("ارشادات خرائط Google")
-                .setMessage("بعد اذنك، يعرض Basel Drive نص اشعار الملاحة الجاري من خرائط Google فقط داخل الاتصال المشفر مع سيارتك. لا يرسل الاشعارات الاخرى ولا يحفظ سجل الملاحة.")
-                .setPositiveButton("فتح اعدادات الوصول",(d,w)->{
-                    prefs.edit().putBoolean("maps_navigation",true).apply();
-                    try{startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}
-                    catch(ActivityNotFoundException ignored){show("اعدادات وصول الاشعارات غير متاحة");}
-                }).setNegativeButton(on?"ايقاف المزامنة":"الغاء",(d,w)->{if(on)prefs.edit().putBoolean("maps_navigation",false).apply();}).show();
-          });
+          nav.setOnClickListener(v->mapsAccess());
         }
         updater=new AppUpdater(this);
         Button update=action("فحص التحديثات  •  "+BuildConfig.VERSION_NAME,false);left.addView(update);update.setOnClickListener(v->updater.resumeInstall());
@@ -144,10 +135,21 @@ public class MainActivity extends Activity {
           dashboard=new DriveDashboard(this,()->showSetup(),()->updater.resumeInstall(),()->Toast.makeText(this,linked?"شغل الملاحة في خرائط Google على الهاتف لتصل الارشادات الى الشاشة":"اربط الهاتف اولا",Toast.LENGTH_LONG).show(),()->disconnect());
           setContentView(dashboard.view());dashboard.offline("بانتظار الاقتران");if(carPrefs().contains("token"))startServer();
         }else{
-          companion=new CompanionDashboard(this,()->{setContentView(setupView);},()->requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},21),()->diagnostics.performClick(),()->updater.resumeInstall(),()->disconnect());
+          companion=new CompanionDashboard(this,()->{setContentView(setupView);},()->requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},21),()->diagnostics.performClick(),()->updater.resumeInstall(),()->disconnect(),this::mapsAccess);
           setContentView(companion.view());
           phoneStatus();
         }
+    }
+    private void mapsAccess(){
+          android.content.SharedPreferences prefs=getSharedPreferences("drive_options",0);
+              boolean on=prefs.getBoolean("maps_navigation",false);
+              new android.app.AlertDialog.Builder(this).setTitle("ارشادات خرائط Google")
+                .setMessage("بعد اذنك، يعرض Basel Drive نص اشعار الملاحة الجاري من خرائط Google فقط داخل الاتصال المشفر مع سيارتك. لا يرسل الاشعارات الاخرى ولا يحفظ سجل الملاحة.")
+                .setPositiveButton("فتح اعدادات الوصول",(d,w)->{
+                    prefs.edit().putBoolean("maps_navigation",true).apply();
+                    try{startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}
+                    catch(ActivityNotFoundException ignored){show("اعدادات وصول الاشعارات غير متاحة");}
+                }).setNegativeButton(on?"ايقاف المزامنة":"الغاء",(d,w)->{if(on)prefs.edit().putBoolean("maps_navigation",false).apply();}).show();
     }
     private void showHome(){releaseCamera();scanning=false;scanPanel.setVisibility(View.GONE);connect.setEnabled(true);View target=BuildConfig.IS_CAR?dashboard.view():companion.view();if(target.getParent()==null)setContentView(target);}
     @Override public void onBackPressed(){if(setupView.getParent()!=null){showHome();return;}super.onBackPressed();}

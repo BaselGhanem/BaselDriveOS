@@ -47,6 +47,8 @@ public final class MapsNavigation extends NotificationListenerService {
             if(b==null) return null;
             String title=clean(b.getCharSequence(Notification.EXTRA_TITLE));
             String text=clean(b.getCharSequence(Notification.EXTRA_TEXT));
+            String big=clean(b.getCharSequence(Notification.EXTRA_BIG_TEXT));
+            if(text.isEmpty()||TurnCue.read(title,text)==null&&TurnCue.read(title,big)!=null)text=big;
             String sub=clean(b.getCharSequence(Notification.EXTRA_SUB_TEXT));
             if(!sub.isEmpty() && !text.contains(sub)) text=text.isEmpty()?sub:text+"  •  "+sub;
             return title.isEmpty() && text.isEmpty() ? null : new String[]{title,text};
