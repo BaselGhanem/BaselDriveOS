@@ -2,15 +2,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${BUILD_TOOLS:?}" "${ANDROID_JAR:?}" "${ZXING_JAR:?}" "${KEYSTORE:?}" "${KEYSTORE_PASSWORD:?}"
-version=0.4.3-test; code=9
-out="downloads/$version";mkdir -p "$out"
 w="$(mktemp -d)";trap 'rm -rf "$w"' EXIT
-for flavor in automotive companion; do
- iscar=false;name="BASEL DRIVE Companion";label=Companion
- if [[ "$flavor" == automotive ]]; then iscar=true;name='BASEL DRIVE OS';label=Automotive; fi
+for flavor in "${@:-automotive}"; do
+ iscar=false;name="BASEL DRIVE Companion";label=Companion;version=0.4.3-test;code=9
+ if [[ "$flavor" == automotive ]]; then iscar=true;name='BASEL DRIVE OS';label=Automotive;version=0.4.4-test;code=10; fi
+ out="downloads/$version";mkdir -p "$out"
  q="$w/$flavor";mkdir -p "$q/classes" "$q/dex" "$q/res/values"
  printf 'package com.baselghanem.driveos; public final class BuildConfig {public static final boolean IS_CAR=%s; public static final String VERSION_NAME="%s";}\n' "$iscar" "$version" > "$q/BuildConfig.java"
- sed -e "s@<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">@<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"com.baselghanem.driveos.$flavor\" android:versionCode=\"$code\" android:versionName=\"$version\">@" -e "s@\${applicationId}@com.baselghanem.driveos.$flavor@g" app/src/main/AndroidManifest.xml > "$q/AndroidManifest.xml"
+ python3 tools/make-manifest.py "$flavor" "$version" "$code" "$q/AndroidManifest.xml"
  printf '<resources><string name="app_name">%s</string></resources>\n' "$name" > "$q/res/values/strings.xml"
  mapfile -t src < <(find app/src/main/java -name '*.java' |sort)
  if [[ -n "${ECJ_JAR:-}" ]]; then
@@ -30,9 +29,17 @@ for flavor in automotive companion; do
  "$BUILD_TOOLS/zipalign" -c 4 "$out/$apk"
  "$BUILD_TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$out/$apk" > "$q/manifest.txt"
  "$BUILD_TOOLS/dexdump" "$q/dex/classes.dex" > "$q/dex.txt"
- for clazz in MainActivity CompanionSync MapsNavigation UpdateProvider; do
+ classes=(MainActivity UpdateProvider)
+ if [[ "$iscar" == true ]]; then
+  if grep -Eq 'NotificationListenerService|BIND_NOTIFICATION_LISTENER_SERVICE|ACCESS_(FINE|COARSE)_LOCATION|permission.CAMERA|permission.FOREGROUND_SERVICE|CompanionSync|MapsNavigation' "$q/manifest.txt"; then
+   echo "Unexpected phone permission or service in automotive package" >&2; exit 1
+  fi
+ else
+  classes+=(CompanionSync MapsNavigation)
+ fi
+ for clazz in "${classes[@]}"; do
   grep -Fq '="com.baselghanem.driveos.'"$clazz"'"' "$q/manifest.txt"
-  grep -Fq "Lcom/baselghanem/driveos/$clazz;" "$q/dex.txt"
+  grep -Eq "Class descriptor[[:space:]]*: .Lcom/baselghanem/driveos/$clazz;" "$q/dex.txt"
  done
   "$BUILD_TOOLS/aapt2" dump badging "$out/$apk" | sed -n '1,3p'
 done

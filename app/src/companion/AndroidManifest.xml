@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+ <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+ <uses-permission android:name="android.permission.CAMERA"/><uses-feature android:name="android.hardware.camera" android:required="false"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+ <application>
+ <service android:name="com.baselghanem.driveos.CompanionSync" android:exported="false" android:foregroundServiceType="location|dataSync"/>
+ <service android:name="com.baselghanem.driveos.MapsNavigation" android:label="Basel Drive • Google Maps" android:exported="false" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+  <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+ </service>
+ </application>
+</manifest>

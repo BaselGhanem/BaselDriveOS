@@ -50,3 +50,7 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 ## 0.4.3-test — startup repair
 - Withdrawn 0.4.2 had a relative launch activity name that Android expanded under the flavor application ID, not the actual class package. Both 0.4.3 APKs declare the full class name. Same app IDs and signing as before, so install directly over 0.4.2 without removing local settings or pairing.
 - Maneuver arrows and Companion settings are unchanged from the intended 0.4.2 scope; app launching from the car list remains separate.
+
+## 0.4.4-test — Automotive permissions separated
+- The car display only receives navigation guidance over the authenticated connection. Notification access, location and camera permissions, and Companion runtime services are now declared in the phone flavor only. The car release keeps its application ID, signing certificate, QR pairing and navigation cues.
+- Existing Companion 0.4.3 is unchanged. Automotive 0.4.4 was compiled and checked for launcher class, signer, and its three declared permissions. No Play Protect verdict or physical installation is assumed.
