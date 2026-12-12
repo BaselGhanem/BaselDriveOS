@@ -46,3 +46,7 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 - Display a large maneuver arrow in place of the speed display during an explicitly recognized Google Maps notification. Distance is shown only if explicitly available. Restore speed when no current maneuver is recognized or the phone disconnects, preserving the original notification text.
 - Add a direct Google Maps guidance control to the Companion dashboard. The existing opt-in and Android notification-access permission stay in effect.
 - No Google API, screen GPS, root access, firmware change or paid service. Parsing is limited to clear Arabic and English notification wording.
+
+## 0.4.3-test — startup repair
+- Withdrawn 0.4.2 had a relative launch activity name that Android expanded under the flavor application ID, not the actual class package. Both 0.4.3 APKs declare the full class name. Same app IDs and signing as before, so install directly over 0.4.2 without removing local settings or pairing.
+- Maneuver arrows and Companion settings are unchanged from the intended 0.4.2 scope; app launching from the car list remains separate.

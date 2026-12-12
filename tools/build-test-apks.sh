@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${BUILD_TOOLS:?}" "${ANDROID_JAR:?}" "${ZXING_JAR:?}" "${KEYSTORE:?}" "${KEYSTORE_PASSWORD:?}"
-version=0.4.2-test; code=8
+version=0.4.3-test; code=9
 out="downloads/$version";mkdir -p "$out"
 w="$(mktemp -d)";trap 'rm -rf "$w"' EXIT
 for flavor in automotive companion; do
@@ -28,5 +28,11 @@ for flavor in automotive companion; do
  a="$(fingerprint "$out/$apk")";b="$(fingerprint "downloads/0.4.1-test/$apk")"
  [[ -n "$a" && "$a" == "$b" ]]
  "$BUILD_TOOLS/zipalign" -c 4 "$out/$apk"
- "$BUILD_TOOLS/aapt2" dump badging "$out/$apk" | sed -n '1,3p'
+ "$BUILD_TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$out/$apk" > "$q/manifest.txt"
+ "$BUILD_TOOLS/dexdump" "$q/dex/classes.dex" > "$q/dex.txt"
+ for clazz in MainActivity CompanionSync MapsNavigation UpdateProvider; do
+  grep -Fq '="com.baselghanem.driveos.'"$clazz"'"' "$q/manifest.txt"
+  grep -Fq "Lcom/baselghanem/driveos/$clazz;" "$q/dex.txt"
+ done
+  "$BUILD_TOOLS/aapt2" dump badging "$out/$apk" | sed -n '1,3p'
 done
