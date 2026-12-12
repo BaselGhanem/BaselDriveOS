@@ -83,3 +83,7 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 ## 0.5.0-test
 - Continuous path-tracing motion on each maneuver, with a legible static direction under the moving trace. No flashing. Green at distance, amber from 120 m and red at 25 m or on an explicit “now” cue. Straight stays green.
 - The car shows a compact second maneuver only when the notification provides an explicit “then” instruction. Companion, immersive mode and ETA remain unchanged. Signed build and parser tests passed; actual car screen not yet tested.
+
+## 0.5.1-test
+- Draws the maneuver contour itself from the start, then builds both arrowhead wings. Holds the built shape before a gentle reset. No moving highlight painted over a static arrow. Near and immediate maneuvers keep an underlying steady reference.
+- Timings, parser and signed APK verified. Physical head-unit testing not performed.

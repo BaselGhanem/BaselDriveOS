@@ -256,15 +256,16 @@ final class DriveDashboard {
     }
     private static final class TurnArrow extends View{
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path route=new Path(), ghost=new Path(), tip=new Path(), trail=new Path();
-        private final PathMeasure measure=new PathMeasure();
+        private final Path route=new Path(), ghost=new Path(), tip=new Path(), stroke=new Path(), contextStroke=new Path();
+        private final PathMeasure measure=new PathMeasure(), contextMeasure=new PathMeasure();
+        private final float[] endGeometry=new float[6];
         private final float[] endpoint=new float[2], tangent=new float[2];
         private final RadialGradient aura=new RadialGradient(0,.03f,.72f,
             new int[]{0x203ef3df,0x083ef3df,0x003ef3df},null,Shader.TileMode.CLAMP);
         private TurnCue.Direction direction;
         private TurnCue.Stage stage=TurnCue.Stage.NORMAL;
         private long start;
-        private float length;
+        private float length,contextLength;
         static int accent(TurnCue.Stage stage){
             return stage==TurnCue.Stage.NOW?0xffff6874:stage==TurnCue.Stage.NEAR?0xffffb45e:0xff55edbe;
         }
@@ -323,10 +324,16 @@ final class DriveDashboard {
                     route.moveTo(0,.35f);route.lineTo(0,-.37f);break;
             }
             measure.setPath(route,false);length=measure.getLength();
+            contextMeasure.setPath(ghost,false);
+            contextLength=0f;
+            do {contextLength+=contextMeasure.getLength();} while(contextMeasure.nextContour());
             if(arrow&&length>0&&measure.getPosTan(length,endpoint,tangent)){
                 float x0=endpoint[0],y0=endpoint[1],tx=tangent[0],ty=tangent[1];
                 float bx=x0-tx*.17f,by=y0-ty*.17f;
-                tip.moveTo(bx-ty*.125f,by+tx*.125f);tip.lineTo(x0,y0);tip.lineTo(bx+ty*.125f,by-tx*.125f);
+                endGeometry[0]=x0;endGeometry[1]=y0;
+                endGeometry[2]=bx-ty*.125f;endGeometry[3]=by+tx*.125f;
+                endGeometry[4]=bx+ty*.125f;endGeometry[5]=by-tx*.125f;
+                tip.moveTo(endGeometry[2],endGeometry[3]);tip.lineTo(x0,y0);tip.lineTo(endGeometry[4],endGeometry[5]);
             }
         }
         @Override protected void onDraw(Canvas c){
@@ -339,26 +346,40 @@ final class DriveDashboard {
             p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShader(aura);
             c.drawOval(-.69f,-.47f,.69f,.50f,p);p.setShader(null);
             p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
-            p.setColor(0xff365760);p.setStrokeWidth(.075f);c.drawPath(ghost,p);
-            p.setColor(color);p.setAlpha(36);p.setStrokeWidth(.155f);c.drawPath(route,p);c.drawPath(tip,p);
-            // Keep guidance fully legible underneath the recurring motion; never blink the full symbol.
-            p.setAlpha(stage==TurnCue.Stage.NORMAL?190:240);p.setStrokeWidth(.076f);c.drawPath(route,p);c.drawPath(tip,p);
-            if(moving){
-                float cycle=((android.os.SystemClock.uptimeMillis()-start)%1950L)/1950f;
-                float t=Math.min(1,cycle/.74f);
-                float eased=t*t*(3-2*t);
-                float front=length*Math.min(1f,eased*1.16f);
-                float back=length*Math.max(0f,(eased-.12f)/.88f);
-                float envelope=(float)Math.sin(Math.PI*t);
-                if(front>back&&envelope>0){
-                    trail.rewind();
-                    if(measure.getSegment(back,front,trail,true)){
-                        p.setColor(Color.WHITE);p.setAlpha(Math.round(154*envelope));
-                        p.setStrokeWidth(.038f);c.drawPath(trail,p);
-                    }
+            if(!moving){
+                p.setColor(0xff5c8790);p.setStrokeWidth(.065f);c.drawPath(ghost,p);
+                p.setColor(color);p.setStrokeWidth(.090f);c.drawPath(route,p);c.drawPath(tip,p);
+            }else{
+                long t=(android.os.SystemClock.uptimeMillis()-start)%ManeuverMotion.CYCLE;
+                float body=ManeuverMotion.body(t),head=ManeuverMotion.head(t),opacity=ManeuverMotion.opacity(t);
+                // Keep a readable reference at urgent distances, without replacing the drawing animation.
+                if(stage!=TurnCue.Stage.NORMAL){
+                    p.setColor(color);p.setAlpha(stage==TurnCue.Stage.NOW?150:100);
+                    p.setStrokeWidth(.053f);c.drawPath(route,p);c.drawPath(tip,p);
+                    p.setColor(0xff4b6770);p.setStrokeWidth(.045f);c.drawPath(ghost,p);
                 }
-                if(front>=length&&!tip.isEmpty()){
-                    p.setAlpha(Math.round(95*envelope));p.setStrokeWidth(.038f);c.drawPath(tip,p);
+                float contextual=ManeuverMotion.context(t);
+                if(contextLength>0&&contextual>0){
+                    contextStroke.rewind();contextMeasure.setPath(ghost,false);
+                    // Reveal each optional lane symmetrically. No side is implied for an unqualified exit.
+                    do{
+                        float size=contextMeasure.getLength();
+                        if(size>0)contextMeasure.getSegment(0,size*contextual,contextStroke,true);
+                    }while(contextMeasure.nextContour());
+                    p.setColor(0xff6f939c);p.setAlpha(Math.round(175f*opacity));p.setStrokeWidth(.064f);
+                    c.drawPath(contextStroke,p);
+                }
+                if(body>0&&opacity>0){
+                    stroke.rewind();measure.getSegment(0,length*body,stroke,true);
+                    p.setColor(color);p.setAlpha(Math.round(40f*opacity));p.setStrokeWidth(.155f);c.drawPath(stroke,p);
+                    p.setAlpha(Math.round((stage==TurnCue.Stage.NORMAL?228:255)*opacity));
+                    p.setStrokeWidth(.074f+.016f*body);c.drawPath(stroke,p);
+                }
+                if(!tip.isEmpty()&&head>0&&opacity>0){
+                    float x0=endGeometry[0],y0=endGeometry[1];
+                    p.setColor(color);p.setAlpha(Math.round(248f*opacity));p.setStrokeWidth(.090f);
+                    c.drawLine(x0,y0,x0+(endGeometry[2]-x0)*head,y0+(endGeometry[3]-y0)*head,p);
+                    c.drawLine(x0,y0,x0+(endGeometry[4]-x0)*head,y0+(endGeometry[5]-y0)*head,p);
                 }
             }
             c.restore();
