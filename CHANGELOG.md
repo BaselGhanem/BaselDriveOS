@@ -70,3 +70,8 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 - Gentle, localized arrow sheen while the navigation cue is visible, honoring the system animation preference and stopping with the UI. The maneuver, speed and distance remain still and readable.
 - A steady amber cue and text indicate a non-straight maneuver at 120 meters or closer, only using an explicit distance to the maneuver. Continuous motion is limited to the interior accent; no flashing. Unknown/ambiguous units do not generate an alert.
 - Retains the larger QR from 0.4.6. Direction, unit normalization, near/far thresholds, APK identity, signature and role permissions checked; on-device motion and timing pending.
+
+## 0.4.8-test
+- Reapply immersive mode when the car activity resumes or regains focus. Supported system bars reveal transiently with the Android edge gesture; no persistent overlay or OS settings change. Includes modern and legacy Android paths.
+- Display arrival times such as `Arrive 5:48 pm` in the dedicated trip card. Remove a standalone duplicate from the maneuver card. Show explicit remaining values if present, otherwise a clearly estimated number of minutes from the arrival time and local clock. A separate next-maneuver distance is never labeled total route distance.
+- Parser tests include the exact reported arrival format, next-exit format, time conversion and rejecting an expired ETA. Build, launch component, permission profile and signer verified; physical overlay behavior remains untested.

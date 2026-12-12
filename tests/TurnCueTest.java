@@ -25,7 +25,19 @@ public final class TurnCueTest {
         ok("At the roundabout, take the 2nd exit","",TurnCue.Direction.ROUNDABOUT,"");
         if(!"2".equals(TurnCue.read("At the roundabout, take the 2nd exit","").exitNumber))throw new AssertionError("Exit number");
         if(!"20 min · 14 km".equals(TurnCue.routeProgress("Turn right","Remaining time: 20 min • Remaining distance: 14 km")))throw new AssertionError("Remaining summary");
-        if(!"18:25".equals(TurnCue.routeProgress("","الوصول المتوقع: 18:25")))throw new AssertionError("ETA");
+        if(!"وصول 18:25".equals(TurnCue.routeProgress("","الوصول المتوقع: 18:25")))throw new AssertionError("ETA");
+        if(!"وصول 17:35".equals(TurnCue.routeProgress("Turn left","17:35 ETA")))throw new AssertionError("ETA suffix");
+        if(!"وصول 5:48 م".equals(TurnCue.routeProgress("بعد 300 م انعطف الي اليمين","وقت الوصول ٥:٤٨ م")))throw new AssertionError("Arabic ETA");
+        if(!"وصول 17:34 · 20 min · 14 km".equals(TurnCue.routeProgress("Turn right","Airport Road • 20 min · 14 km · 17:34")))throw new AssertionError("Complete trip summary");
+        String reported="4.5 km • Take the exit towards Sibawayh St";
+        String reportedEta="Arrive 5:48 pm";
+        TurnCue.Trip real=TurnCue.trip(reported,reportedEta);
+        if(!"5:48 pm".equals(real.eta)||!real.remaining.isEmpty()||!TurnCue.arrivalOnly(reportedEta))
+            throw new AssertionError("Reported screenshot ETA");
+        ok(reported,reportedEta,TurnCue.Direction.EXIT,"4.5 km");
+        if(TurnCue.estimatedMinutes(real.eta,17,29)!=19)throw new AssertionError("Clock difference should be 19 minutes");
+        if(TurnCue.estimatedMinutes("12:10 am",23,55)!=15)throw new AssertionError("Cross midnight");
+        if(TurnCue.estimatedMinutes("5:48 pm",18,0)!=-1)throw new AssertionError("Past ETA should not produce a countdown");
         if(!TurnCue.routeProgress("400 m","Turn left").isEmpty())throw new AssertionError("Maneuver distance must not be trip distance");
         if(!TurnCue.routeProgress("","30 min • 24 km").isEmpty())throw new AssertionError("Unlabeled numbers");
         no("Slight breeze from the right","Amman Road");

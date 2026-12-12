@@ -30,26 +30,71 @@ final class TurnCue {
     String label() { return exitNumber.isEmpty()?direction.label:(direction==Direction.ROUNDABOUT?"دوار · مخرج ":"مخرج ")+exitNumber; }
 
     private static final String LENGTH="[0-9]+(?:[.,٫][0-9]+)?\\s*(?:kilometers?|kilometres?|meters?|metres?|miles?|yards?|feet|mi|km|m|ft|yd|كم|كيلومتر(?:ا|ات)?|متر(?:ا|ات)?|امتار|م)(?![\\p{L}0-9])";
-    private static final Pattern PREFIX=Pattern.compile("^(?:(?:in|after|بعد)\\s+)?("+LENGTH+")(?:\\s*[,،:·–—-]\\s*|\\s+|$)");
+    private static final Pattern PREFIX=Pattern.compile("^(?:(?:in|after|بعد)\\s+)?("+LENGTH+")(?:\\s*[,،:·•–—-]\\s*|\\s+|$)");
     private static final Pattern EXACT=Pattern.compile("^(?:(?:in|after|بعد)\\s+)?("+LENGTH+")$");
     private static final Pattern POST=Pattern.compile("(?:^|\\s)(?:in|after|بعد)\\s+("+LENGTH+")(?:\\s*$|\\s*[،,.])");
     private static final Pattern NUMBERED_EXIT=Pattern.compile("(?:\\bexit[ #]+([0-9]{1,3})\\b|\\b([0-9]{1,3})(?:st|nd|rd|th) exit\\b)");
     private static final Pattern REMAINING=Pattern.compile(
         "(?:\\b(?:remaining time|time left|remaining distance|distance left|eta|arrival)\\s*[:：]?\\s*|(?:^|[ •|])(?:الوقت المتبقي|المسافة المتبقية|الوصول المتوقع|باقي)\\s*[:：]?\\s*)([^•|]{1,42})");
     private static final Pattern SAFE_PROGRESS=Pattern.compile("(?:[0-9]{1,2}:[0-9]{2}(?: [ap]m)?|[0-9]+(?:[.,٫][0-9]+)?\\s*(?:min(?:ute)?s?|hr?s?|hours?|km|mi|m|دقيقة|دقائق|د|ساعة|ساعات|كم|متر|م))(?:\\s*[،,·+]?\\s*(?:[0-9]{1,2}:[0-9]{2}(?: [ap]m)?|[0-9]+(?:[.,٫][0-9]+)?\\s*(?:min(?:ute)?s?|hr?s?|hours?|km|mi|m|دقيقة|دقائق|د|ساعة|ساعات|كم|متر|م)))*");
-    static String routeProgress(String title,String detail) {
-        StringBuilder result=new StringBuilder();
+    private static final String CLOCK="(?:[01]?[0-9]|2[0-3])[:：][0-5][0-9](?:[ ]*(?:a\\.?m\\.?|p\\.?m\\.?|صباحا|مساء|ص|م))?";
+    private static final String ETA_LABEL="(?:eta|arrival(?: time)?|arrive(?:s)?(?: at)?|time of arrival|وقت الوصول(?: المتوقع)?|(?:موعد|زمن) الوصول|الوصول(?: المتوقع)?|تصل (?:الساعة|عند))";
+    private static final Pattern ETA_PREFIX=Pattern.compile("(?:^|[^\\p{L}0-9])"+ETA_LABEL+"[ ]*[:：،,]?[ ]*("+CLOCK+")(?![0-9])");
+    private static final Pattern ETA_SUFFIX=Pattern.compile("(?:^|[^0-9])("+CLOCK+")[ ]*[:：،,]?[ ]*"+ETA_LABEL+"(?![\\p{L}])");
+    private static final String DURATION="[0-9]+[ ]*(?:min(?:ute)?s?|hours?|h(?:rs?)?|دقائق|دقيقة|د|ساعات|ساعة|س)";
+    private static final String SEP="[ ]*[•·|][ ]*";
+    // A clock in a delimited, three-part navigation summary is only used when it appears with both journey duration and distance.
+    private static final Pattern RICH_SUMMARY=Pattern.compile("(?:^|[•·|][ ]*)("+DURATION+")"+SEP+"("+LENGTH+")"+SEP+"("+CLOCK+")(?=$|[ ]*[•·|])");
+    static final class Trip {
+        final String eta,remaining;
+        Trip(String eta,String remaining){this.eta=eta;this.remaining=remaining;}
+        String summary(){
+            return (eta.isEmpty()?"":"وصول "+eta)+(remaining.isEmpty()?"":(eta.isEmpty()?"":" · ")+remaining);
+        }
+    }
+    static String routeProgress(String title,String detail){return trip(title,detail).summary();}
+    static boolean arrivalOnly(String detail){
+        String x=norm(detail);
+        return ETA_PREFIX.matcher(x).matches()||ETA_SUFFIX.matcher(x).matches();
+    }
+    static Trip trip(String title,String detail) {
+        String eta="",remaining="";
         for(String part:new String[]{norm(title),norm(detail)}){
-            Matcher m=REMAINING.matcher(part);
+            Matcher m=ETA_PREFIX.matcher(part);
+            if(eta.isEmpty()&&m.find())eta=m.group(1);
+            m=ETA_SUFFIX.matcher(part);
+            if(eta.isEmpty()&&m.find())eta=m.group(1);
+            m=RICH_SUMMARY.matcher(part);
+            if(m.find()){
+                if(eta.isEmpty())eta=m.group(3);
+                remaining=m.group(1)+" · "+m.group(2);
+            }
+            m=REMAINING.matcher(part);
             while(m.find()){
                 String v=m.group(1).trim();
-                if(!SAFE_PROGRESS.matcher(v).matches()||result.indexOf(v)>=0)continue;
-                if(result.length()>0)result.append(" · ");
-                result.append(v);
-                if(result.length()>55)return result.toString();
+                if(!SAFE_PROGRESS.matcher(v).matches()||v.matches(CLOCK)||remaining.contains(v))continue;
+                remaining+=(remaining.isEmpty()?"":" · ")+v;
+                if(remaining.length()>48)break;
             }
         }
-        return result.toString();
+        return new Trip(eta,remaining);
+    }
+    private static final Pattern ETA_PARTS=Pattern.compile("^([0-9]{1,2})[:：]([0-9]{2})[ ]*(.*)$");
+    static int estimatedMinutes(String eta,int localHour,int localMinute){
+        Matcher m=ETA_PARTS.matcher(norm(eta));
+        if(!m.matches())return -1;
+        int h=Integer.parseInt(m.group(1)), minute=Integer.parseInt(m.group(2));
+        if(h>23||minute>59)return -1;
+        String marker=m.group(3).replace(".","");
+        if(!marker.isEmpty()){
+            if(h<1||h>12)return -1;
+            if(marker.equals("am")||marker.equals("ص")||marker.equals("صباحا"))h%=12;
+            else if(marker.equals("pm")||marker.equals("م")||marker.equals("مساء"))h=h%12+12;
+            else return -1;
+        }
+        int delta=(h-localHour)*60+minute-localMinute;
+        if(delta<0&&localHour>=20&&h<=4)delta+=24*60;
+        return delta>=0&&delta<=8*60?delta:-1;
     }
     private static final Pattern MEASURE=Pattern.compile("^([0-9]+(?:[.,٫][0-9]+)?)\\s*([a-z\\p{InArabic}]+)$");
     boolean isNear() {

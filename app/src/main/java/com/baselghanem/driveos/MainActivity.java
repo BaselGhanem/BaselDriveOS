@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
-        if(BuildConfig.IS_CAR)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        if(BuildConfig.IS_CAR)applyCarImmersive();
         else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         LinearLayout layout=new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -304,8 +304,27 @@ public class MainActivity extends Activity {
         if(request==21)resumePhone();
         if(request==22){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)startScanner();else show("يلزم السماح بالكاميرا لمسح رمز السيارة");}
     }
+    private void applyCarImmersive(){
+        if(!BuildConfig.IS_CAR)return;
+        if(android.os.Build.VERSION.SDK_INT>=30&&applyModernImmersive())return;
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+    @android.annotation.TargetApi(30)
+    private boolean applyModernImmersive(){
+        android.view.WindowInsetsController controls=getWindow().getInsetsController();
+        if(controls==null)return false;
+        controls.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        controls.hide(android.view.WindowInsets.Type.systemBars());
+        return true;
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused)applyCarImmersive();
+    }
     @Override protected void onResume(){
         super.onResume();
+        if(BuildConfig.IS_CAR)applyCarImmersive();
         if(!BuildConfig.IS_CAR){
             IntentFilter filter=new IntentFilter(CompanionSync.STATUS);
             if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(syncStatus,filter,Context.RECEIVER_NOT_EXPORTED);

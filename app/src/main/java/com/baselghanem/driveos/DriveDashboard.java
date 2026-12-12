@@ -192,11 +192,23 @@ final class DriveDashboard {
         String n=latest.optString("navTitle","");
         navTitle.setText(n.isEmpty()?"لا توجد معلومات ملاحة":n);
         String detail=latest.optString("navDetail","");
-        String progress=TurnCue.routeProgress(n,detail);
-        tripTitle.setText(!progress.isEmpty()?progress:(n.isEmpty()&&detail.isEmpty()?"ما في رحلة نشطة":"ما وصل وقت الوصول"));
-        tripDetail.setText(!progress.isEmpty()?"من ارشادات الهاتف":"تظهر المدة او المسافة عند توفرها");
-        navDetail.setText(detail.isEmpty()?(latest.optBoolean("navAccess")?"ابدأ رحلة في خرائط Google على الهاتف":"من Companion، فعل ارشادات الخرائط"):detail);
-        showCue(TurnCue.read(n,latest.optString("navDetail","")));
+        TurnCue.Trip trip=TurnCue.trip(n,detail);
+        TurnCue cue=TurnCue.read(n,detail);
+        boolean active=!n.isEmpty()||!detail.isEmpty();
+        tripTitle.setText(!trip.eta.isEmpty()?"الوصول  "+trip.eta:!trip.remaining.isEmpty()?trip.remaining:active?"ما وصل وقت الوصول":"ما في رحلة نشطة");
+        String remaining=trip.remaining;
+        if(remaining.isEmpty()&&!trip.eta.isEmpty()){
+            java.util.Calendar now=java.util.Calendar.getInstance();
+            int min=TurnCue.estimatedMinutes(trip.eta,now.get(java.util.Calendar.HOUR_OF_DAY),now.get(java.util.Calendar.MINUTE));
+            if(min>=0)remaining="باقي تقريبا "+(min>=60?(min/60)+" س ":"")+(min%60)+" د";
+        }
+        String next=cue!=null&&!cue.distance.isEmpty()?"المناورة الجاية بعد "+cue.distance:"";
+        String info=remaining;
+        if(!next.isEmpty())info+=(info.isEmpty()?"":"\n")+next;
+        tripDetail.setText(info.isEmpty()?(active?"المعلومات بتظهر عند توفرها":"ابدأ رحلة على الهاتف"):info);
+        if(TurnCue.arrivalOnly(detail))navDetail.setText("");
+        else navDetail.setText(detail.isEmpty()?(active?"من خرائط Google":latest.optBoolean("navAccess")?"ابدأ رحلة في خرائط Google على الهاتف":"من Companion، فعل ارشادات الخرائط"):detail);
+        showCue(cue);
     }
     private void showCue(TurnCue cue){
         cuePanel.setVisibility(cue==null?View.GONE:View.VISIBLE);
