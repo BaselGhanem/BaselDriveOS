@@ -92,3 +92,7 @@ Both APKs locally compiled against API 35, packaged and signature-verified (min 
 - Home and Work are configured from an exact address or pin on the phone. Only availability flags travel over the paired TLS link. On-device shortcuts are hidden during an active trip; foreground Companion opens Google Maps, background Companion uses an optional time-limited confirmation notification. No Google account data extraction.
 - A nonmodal, ornate Thuluth-titled riding prayer card appears once on an idle-to-active trip transition without covering the turn, speed, or ETA.
 - Signed APKs and trip/destination test cases pass; physical car/phone testing is pending.
+
+## 0.5.3-test
+- Above 300 m show continue as the current instruction and the actual turn as an upcoming preview. Keep amber and red labels consistent with the arrow, and tolerate a short distance dropout for the same turn. Show a newly drawn roundabout ring with exit number only when available. Companion unchanged.
+- Navigation regression fixtures and signed Android package checks passed. No head-unit hardware test.

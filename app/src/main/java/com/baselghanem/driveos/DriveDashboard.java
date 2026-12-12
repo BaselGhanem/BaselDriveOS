@@ -34,6 +34,7 @@ final class DriveDashboard {
     private DriveLiveContext live;
     private JSONObject latest=new JSONObject();
     private final TripGate trips=new TripGate();
+    private final NavPresentation presentation=new NavPresentation();
     private final TravelPrayer travelPrayer;
     private final LinearLayout shortcuts;
     private final TextView homeRoute,workRoute,shortcutNote;
@@ -293,30 +294,31 @@ final class DriveDashboard {
         cuePanel.setVisibility(cue==null?View.GONE:View.VISIBLE);
         gauge.setVisibility(cue==null?View.VISIBLE:View.GONE);
         gpsSource.setVisibility(cue==null?View.VISIBLE:View.GONE);
-        if(cue==null){cueArrow.update(null,TurnCue.Stage.NORMAL);cueNext.setVisibility(View.GONE);previousDirection=null;return;}
-        TurnCue.Stage stage=cue.stage();
+        TurnCue.Stage stage=presentation.update(cue,android.os.SystemClock.elapsedRealtime());
+        if(cue==null){cueArrow.update(null,TurnCue.Stage.NORMAL,"");cueNext.setVisibility(View.GONE);previousDirection=null;return;}
+        boolean forward=NavPresentation.continueFirst(cue);
         boolean now=stage==TurnCue.Stage.NOW,near=stage==TurnCue.Stage.NEAR;
-        TurnCue.Direction direction=cue.direction;
-        boolean isExit=direction==TurnCue.Direction.EXIT||direction==TurnCue.Direction.EXIT_LEFT||direction==TurnCue.Direction.EXIT_RIGHT;
-        cueCaption.setText(now?(isExit?"المخرج هلق":"المناورة هلق"):
-            near?(isExit?"المخرج قرب":"اللفة قربت"):(isExit?"المخرج الجاي":"المناورة الجاية"));
+        TurnCue.Direction direction=forward?TurnCue.Direction.STRAIGHT:cue.direction;
+        boolean exit=direction==TurnCue.Direction.EXIT||direction==TurnCue.Direction.EXIT_LEFT||direction==TurnCue.Direction.EXIT_RIGHT;
+        boolean circle=direction==TurnCue.Direction.ROUNDABOUT;
+        cueCaption.setText(forward?"التوجيه الحالي":now?(exit?"المخرج هلق":circle?"الدوار هلق":"المناورة هلق"):
+            near?(exit?"المخرج قرب":circle?"الدوار قرب":"اللفة قربت"):(exit?"المخرج الجاي":"المناورة الجاية"));
         int accent=TurnArrow.accent(stage);
         cueCaption.setTextColor(stage==TurnCue.Stage.NORMAL?MUTED:accent);
         cueDistance.setTextColor(accent);
-        cueArrow.update(direction,stage);
+        cueArrow.update(direction,stage,circle?cue.exitNumber:"");
         if(previousDirection!=direction){
             CockpitMotion.enter(cueText,4,0);
             previousDirection=direction;
         }
-        cueCaption.setTextColor(near?0xffffcc74:MUTED);
-        cueDistance.setTextColor(near?0xffffcc74:TEAL);
-        cueText.setText(cue.label());
+        cueText.setText(forward?"كمل دغري":cue.label());
         double speed=latest.optDouble("speedKmh",Double.NaN);
         cueSpeed.setText("السرعة  "+(Double.isNaN(speed)||Double.isInfinite(speed)||speed<0?"—":Math.round(speed)+" كم/س"));
         cueDistance.setText(cue.distance.isEmpty()?"":(now?"":"بعد ")+cue.distance);
-        cueNext.setVisibility(following==null?View.GONE:View.VISIBLE);
-        if(following!=null)cueNext.setText("بعدها: "+following.label());
         cueDistance.setVisibility(cue.distance.isEmpty()?View.GONE:View.VISIBLE);
+        cueNext.setVisibility(forward||following!=null?View.VISIBLE:View.GONE);
+        if(forward)cueNext.setText("الجاي: "+cue.label());
+        else if(following!=null)cueNext.setText("بعدها: "+following.label());
     }
     private static final class TurnArrow extends View{
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -327,6 +329,8 @@ final class DriveDashboard {
         private final RadialGradient aura=new RadialGradient(0,.03f,.72f,
             new int[]{0x203ef3df,0x083ef3df,0x003ef3df},null,Shader.TileMode.CLAMP);
         private TurnCue.Direction direction;
+        private String exitNumber="";
+        private final Typeface exitFace=Typeface.create("sans-serif-medium",Typeface.NORMAL);
         private TurnCue.Stage stage=TurnCue.Stage.NORMAL;
         private long start;
         private float length,contextLength;
@@ -334,7 +338,8 @@ final class DriveDashboard {
             return stage==TurnCue.Stage.NOW?0xffff6874:stage==TurnCue.Stage.NEAR?0xffffb45e:0xff55edbe;
         }
         TurnArrow(Context c){super(c);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
-        void update(TurnCue.Direction d,TurnCue.Stage nextStage){
+        void update(TurnCue.Direction d,TurnCue.Stage nextStage,String exitNumber){
+            if(!this.exitNumber.equals(exitNumber)){this.exitNumber=exitNumber;invalidate();}
             if(stage!=nextStage){stage=nextStage;invalidate();}
             if(direction==d)return;
             direction=d;
@@ -379,8 +384,11 @@ final class DriveDashboard {
                     ghost.moveTo(.31f,.34f);ghost.quadTo(.16f,.21f,0,.06f);
                     route.moveTo(0,.35f);route.lineTo(0,-.39f);break;
                 case ROUNDABOUT:
-                    ghost.addCircle(0,-.12f,.23f,Path.Direction.CW);
-                    route.moveTo(0,.39f);route.lineTo(0,.11f);break;
+                    ghost.addCircle(0,-.065f,.264f,Path.Direction.CW);
+                    ghost.moveTo(0,-.33f);ghost.lineTo(0,-.45f);
+                    ghost.moveTo(-.264f,-.065f);ghost.quadTo(-.36f,-.065f,-.46f,-.108f);
+                    ghost.moveTo(.264f,-.065f);ghost.quadTo(.36f,-.065f,.46f,-.108f);
+                    route.moveTo(0,.44f);route.lineTo(0,.207f);arrow=false;break;
                 case UTURN:
                     route.moveTo(-.24f,.35f);route.lineTo(-.24f,-.07f);
                     route.cubicTo(-.24f,-.46f,.24f,-.46f,.24f,-.07f);route.lineTo(.24f,.31f);break;
@@ -410,6 +418,19 @@ final class DriveDashboard {
             p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShader(aura);
             c.drawOval(-.69f,-.47f,.69f,.50f,p);p.setShader(null);
             p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+            if(direction==TurnCue.Direction.ROUNDABOUT){
+                p.setColor(0xff29474f);p.setStrokeWidth(.126f);c.drawPath(ghost,p);
+                p.setColor(0xff5a7e83);p.setStrokeWidth(.022f);c.drawCircle(0,-.065f,.324f,p);
+                p.setStyle(Paint.Style.FILL);
+                if(!exitNumber.isEmpty()){
+                    p.setColor(color);p.setTextAlign(Paint.Align.CENTER);
+                    p.setTypeface(exitFace);p.setTextSize(exitNumber.length()>2?.175f:.225f);
+                    c.drawText(exitNumber,0,.012f,p);
+                }else{
+                    p.setColor(0xff57767c);c.drawCircle(0,-.065f,.036f,p);
+                }
+                p.setStyle(Paint.Style.STROKE);
+            }
             if(!moving){
                 p.setColor(0xff5c8790);p.setStrokeWidth(.065f);c.drawPath(ghost,p);
                 p.setColor(color);p.setStrokeWidth(.090f);c.drawPath(route,p);c.drawPath(tip,p);

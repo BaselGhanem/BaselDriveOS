@@ -27,8 +27,9 @@ final class TurnCue {
     final String distance;
     final String exitNumber;
     private final boolean immediate;
-    private TurnCue(Direction direction,String distance,String exitNumber,boolean immediate) {
-        this.direction=direction;this.distance=distance;this.exitNumber=exitNumber;this.immediate=immediate;
+    final String sourceKey;
+    private TurnCue(Direction direction,String distance,String exitNumber,boolean immediate,String sourceKey) {
+        this.direction=direction;this.distance=distance;this.exitNumber=exitNumber;this.immediate=immediate;this.sourceKey=sourceKey;
     }
     String label() { return exitNumber.isEmpty()?direction.label:(direction==Direction.ROUNDABOUT?"دوار · مخرج ":"مخرج ")+exitNumber; }
 
@@ -105,13 +106,17 @@ final class TurnCue {
     Stage stage() {
         if(direction==Direction.STRAIGHT)return Stage.NORMAL;
         if(immediate)return Stage.NOW;
+        double meters=metres();
+        return meters<=25?Stage.NOW:meters<=120?Stage.NEAR:Stage.NORMAL;
+    }
+    double metres() {
         Matcher m=MEASURE.matcher(norm(distance));
-        if(!m.matches())return Stage.NORMAL;
+        if(!m.matches())return Double.POSITIVE_INFINITY;
         String digits=m.group(1);
-        if(digits.matches("[0-9]+[.,][0-9]{3}"))return Stage.NORMAL; // ambiguous decimal vs thousands separator
+        if(digits.matches("[1-9][0-9]*[.,][0-9]{3}"))return Double.POSITIVE_INFINITY; // ambiguous decimal vs thousands separator
         double n;
         try{n=Double.parseDouble(digits.replace(',','.').replace('٫','.'));}
-        catch(NumberFormatException e){return Stage.NORMAL;}
+        catch(NumberFormatException e){return Double.POSITIVE_INFINITY;}
         switch(m.group(2)){
             case "m": case "meter": case "meters": case "metre": case "metres":
             case "م": case "متر": case "مترا": case "امتار": break;
@@ -120,9 +125,9 @@ final class TurnCue {
             case "ft": case "feet": n*=.3048;break;
             case "yd": case "yard": case "yards": n*=.9144;break;
             case "mi": case "mile": case "miles": n*=1609.344;break;
-            default:return Stage.NORMAL;
+            default:return Double.POSITIVE_INFINITY;
         }
-        return Double.isInfinite(n)||Double.isNaN(n)||n<0?Stage.NORMAL:n<=25?Stage.NOW:n<=120?Stage.NEAR:Stage.NORMAL;
+        return Double.isNaN(n)||n<0?Double.POSITIVE_INFINITY:n;
     }
     private static final String NOW_WORD="(?:now|الان|هلق|هلا|دلوقتي)";
     private static final Pattern NOW_PREFIX=Pattern.compile("^"+NOW_WORD+"\\s*[:：،,•·|–—-]\\s*");
@@ -161,7 +166,7 @@ final class TurnCue {
         boolean immediate=NOW_PREFIX.matcher(t).find()||NOW_PREFIX.matcher(d).find()||
             NOW_PART.matcher(t).find()||NOW_PART.matcher(d).find()||
             NOW_SUFFIX.matcher(t).matches()||NOW_SUFFIX.matcher(d).matches();
-        return new TurnCue(selected.direction,dist,selected.exitNumber,immediate);
+        return new TurnCue(selected.direction,dist,selected.exitNumber,immediate,selected.sourceKey);
     }
     private static TurnCue one(String s) {
         // Avoid guessing the roundabout exit, side of destination, or lane from a road name.
@@ -192,8 +197,13 @@ final class TurnCue {
         else if(match(s,"(?:make a u[ -]turn|u[ -]turn|استدر للخلف|قم بالدوران للخلف)"))direction=Direction.UTURN;
         if(direction==null)return null;
         Matcher later=POST.matcher(s);
-        if(distance.isEmpty()&&later.find())distance=later.group(1);
-        return new TurnCue(direction,distance,exitNumber,false);
+        if(later.find()){
+            if(distance.isEmpty())distance=later.group(1);
+            s=s.substring(0,later.start()).trim();
+        }
+        s=s.split("[•|·]",2)[0].trim();
+        if(NOW_SUFFIX.matcher(s).matches())s=s.substring(0,s.lastIndexOf(' ')).trim();
+        return new TurnCue(direction,distance,exitNumber,false,s.replaceAll("[\\s.!،,:]+$",""));
     }
     private static boolean match(String s,String command) {
         return Pattern.compile("^"+command+"(?=$|[\\s،,:.!·])").matcher(s).find();
