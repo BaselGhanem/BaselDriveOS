@@ -22,6 +22,9 @@ final class DriveDashboard {
     private final Activity a;
     private final LinearLayout root;
     private final FrameLayout shell;
+    private final SakinahPanel sakinah;
+    private final TextView sakinahVerse, brand;
+    private final boolean wideHeader;
     private final LinearLayout pipCard;
     private final TurnArrow pipArrow;
     private final TextView pipTitle,pipDistance,pipEta;
@@ -90,10 +93,21 @@ final class DriveDashboard {
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff132b33,0xff09151c,0xff071014}));
         LinearLayout header=row();
         header.setPadding(dp(6),0,dp(6),0);
-        TextView brand=text("BASEL  /  DRIVE OS",20,WHITE,true);
+        wideHeader=w>=600 && w>h;
+        brand=text("BASEL  /  DRIVE OS",20,WHITE,true);
         brand.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
         brand.setLetterSpacing(.10f);
         header.addView(brand,new LinearLayout.LayoutParams(0,dp(46),1));
+        sakinahVerse=text("",17,0xffe5d3a7,false);
+        sakinahVerse.setTypeface(Typeface.DEFAULT);
+        sakinahVerse.setTextDirection(View.TEXT_DIRECTION_RTL);
+        sakinahVerse.setGravity(Gravity.CENTER);
+        sakinahVerse.setMaxLines(2);
+        sakinahVerse.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        sakinahVerse.setPadding(dp(12),0,dp(12),0);
+        sakinahVerse.setVisibility(View.GONE);
+        header.addView(sakinahVerse,new LinearLayout.LayoutParams(0,dp(46),1));
+        sakinah=new SakinahPanel(a,shell,root,this::showSakinahVerse);
         state=text("بانتظار الاقتران",14,TEAL,true);
         state.setPadding(dp(15),0,dp(15),0);state.setGravity(Gravity.CENTER);
         state.setBackground(panel(8,0xff163938,0xff102725,0xff2e4b4c));
@@ -247,8 +261,9 @@ final class DriveDashboard {
     boolean inNavigationPip(){return inPip;}
     void navigationPip(boolean active){
         inPip=active;
-        if(active)travelPrayer.hide();
+        if(active){travelPrayer.hide();sakinah.hide();shell.bringChildToFront(pipCard);}
         root.setVisibility(active?View.GONE:View.VISIBLE);
+        if(!active)root.bringToFront();
         pipCard.setVisibility(active?View.VISIBLE:View.GONE);
     }
     private TextView pipLine(String value,int size,int color,boolean bold){
@@ -267,7 +282,7 @@ final class DriveDashboard {
         pipEta.setText(eta);pipEta.setVisibility(eta.isEmpty()?View.GONE:View.VISIBLE);
     }
     void clearTrip(){trips.clear();presentation.clear();spokenTurns.clear();speedHold.clear();arrivalCountdown.clear();arrivalLogged=false;renderSpeed();}
-    void close(){spokenTurns.close();travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
+    void close(){sakinah.close();spokenTurns.close();travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
         trips.lost();spokenTurns.suspend();phoneOnline=false;requestSlot="";travelPrayer.hide();shortcuts.setVisibility(View.GONE);
         latest=new JSONObject();state.setText("○  "+status);state.setTextColor(0xffffd298);battery.setText("—%");batteryGlyph.update(-1,false);
@@ -595,15 +610,29 @@ final class DriveDashboard {
             if(i==3)new AlertDialog.Builder(a).setTitle("قطع الاتصال؟").setMessage("تتوقف مزامنة بطارية الهاتف والموقع.").setNegativeButton("الغاء",null).setPositiveButton("قطع الاتصال",(d,w)->disconnect.run()).show();
         }).setNegativeButton("اغلاق",null));
     }
+    boolean closeSakinah(){return sakinah.hide();}
+    private void showSakinahVerse(String verse){
+        boolean show=wideHeader&&!verse.isEmpty();
+        sakinahVerse.setText(show?verse:"");
+        boolean wasShown=sakinahVerse.getVisibility()==View.VISIBLE;
+        if(show==wasShown)return;
+        LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)brand.getLayoutParams();
+        params.width=show?LinearLayout.LayoutParams.WRAP_CONTENT:0;
+        params.weight=show?0:1;
+        brand.setLayoutParams(params);
+        sakinahVerse.setVisibility(show?View.VISIBLE:View.GONE);
+    }
     private void apps(){
         org.json.JSONArray all=latest.optJSONArray("phoneApps");
         java.util.ArrayList<String> labels=new java.util.ArrayList<>();
         Intent sakina=a.getPackageManager().getLaunchIntentForPackage("com.baselghanem.sakinah");
-        if(sakina!=null)labels.add("سكينة • تشغيل على الشاشة");
+        labels.add("سكينة • تشغيل داخل Basel Drive");
+        if(sakina!=null)labels.add("فتح تطبيق سكينة المنفصل");
         if(all!=null)for(int i=0;i<all.length();i++){String name=all.optString(i,"");if(!name.isEmpty())labels.add(name+" • الهاتف");}
         if(labels.isEmpty()){CockpitMotion.show(new AlertDialog.Builder(a).setTitle("تطبيقات الهاتف").setMessage("بانتظار مزامنة التطبيقات من الهاتف").setPositiveButton("اغلاق",null));return;}
         CockpitMotion.show(new AlertDialog.Builder(a).setTitle("تطبيقاتي • التطبيقات المتاحة").setItems(labels.toArray(new String[0]),(d,i)->{
-            if(i==0&&sakina!=null){try{a.startActivity(sakina);}catch(RuntimeException ex){Toast.makeText(a,"تعذر فتح سكينة",Toast.LENGTH_SHORT).show();}}
+            if(i==0){if(!sakinah.open())Toast.makeText(a,"تعذر فتح مشغل سكينة",Toast.LENGTH_SHORT).show();}
+            else if(i==1&&sakina!=null){try{a.startActivity(sakina);}catch(RuntimeException ex){Toast.makeText(a,"تعذر فتح سكينة",Toast.LENGTH_SHORT).show();}}
             else Toast.makeText(a,"مثبت على الهاتف؛ التشغيل عن بعد غير متاح حاليا",Toast.LENGTH_SHORT).show();
         }).setNegativeButton("اغلاق",null));
     }

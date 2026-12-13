@@ -1,3 +1,6 @@
+## 0.5.10-test — Sakinah in the car dashboard
+- Car only. Open Apps → Sakinah inside Basel Drive, start recitation, and return to the dashboard. The header reflects the current verse from the same player only while timing and playback are available. Long text is a preview; open the player for the complete verse. The existing standalone Sakinah shortcut remains. No pairing or Companion changes.
+
 ## 0.5.9-test - Arrival countdown and speed freshness
 
 - Keep a recent fix as a clearly labeled last reading for up to 10 seconds from its measurement, with no live speed arc. Show a dash plus stopped only for fresh GPS zero; otherwise show unavailable when the fix expires.
