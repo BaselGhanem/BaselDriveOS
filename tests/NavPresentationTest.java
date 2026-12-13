@@ -9,6 +9,15 @@ public final class NavPresentationTest {
     public static void main(String[] args){
         String turn="Turn right onto Airport Road";
         NavPresentation p=new NavPresentation();
+        NavPresentation colors=new NavPresentation();
+        check(colors.update(read("120 m",turn),0)==TurnCue.Stage.NEAR,"120 m amber");
+        check(colors.update(read("52 m",turn),1000)==TurnCue.Stage.NEAR,"52 m amber");
+        TurnCue earlyRed=read("50 m",turn);
+        check(colors.update(earlyRed,2000)==TurnCue.Stage.NOW&&earlyRed.stage()==TurnCue.Stage.NEAR,"50 m: red on screen, still not turn now");
+        check(colors.update(read("60 m",turn),3000)==TurnCue.Stage.NOW,"jitter does not change red back to amber");
+        check(colors.update(read("70 m",turn),4000)==TurnCue.Stage.NEAR,"larger distance safely resets red");
+        check(read("25 m",turn).stage()==TurnCue.Stage.NOW,"25 m: immediate command");
+        check(colors.update(read("0 m","Continue straight"),5000)==TurnCue.Stage.NORMAL,"never red for straight");
         TurnCue slip=read("2.1 km · Take the slip road on the right to Al-Shahid St.","Arrive at 5:01 pm");
         TripGate gate=new TripGate();
         gate.observe(true,0);
@@ -25,7 +34,7 @@ public final class NavPresentationTest {
         check(p.update(read("",turn),5000)==TurnCue.Stage.NEAR,"temporary missing distance cannot jump to green");
         check(p.update(read("25 m",turn),7500)==TurnCue.Stage.NOW,"red");
         check(p.update(read("",turn),10000)==TurnCue.Stage.NOW,"red survives distance disappearing for same cue");
-        check(p.update(read("32 m",turn),12000)==TurnCue.Stage.NOW,"red survives GPS jitter");
+        check(p.update(read("58 m",turn),12000)==TurnCue.Stage.NOW,"red survives GPS jitter");
         check(p.update(read("",turn),17000)==TurnCue.Stage.NORMAL,"expired data cannot maintain red");
         check(p.update(read("0 m",turn),19500)==TurnCue.Stage.NOW,"zero m");
         check(p.update(read("", "Turn right onto Mecca Street"),22000)==TurnCue.Stage.NORMAL,"same turn direction, different road: do not carry red");

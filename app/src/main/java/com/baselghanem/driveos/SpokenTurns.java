@@ -3,57 +3,97 @@ package com.baselghanem.driveos;
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import java.util.Set;
 
-/** Talks only for fresh current maneuvers; no remote or network TTS. */
+/** Local-only speech; missing distance audio never becomes an unqualified early instruction. */
 final class SpokenTurns {
     private final Context context;
     private final VoiceGuide library;
     private final SpokenTurnGate gate=new SpokenTurnGate();
+    private final Handler ui=new Handler(Looper.getMainLooper());
     private final AudioAttributes audio=new AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
     private MediaPlayer player;
     private TextToSpeech tts;
     private boolean ready,closed;
-
+    private TurnCue speaking;
+    private String pendingId="";
+    private Runnable pendingDirection;
+    private int serial;
     SpokenTurns(Context context){this.context=context;library=new VoiceGuide(context);}
     void update(boolean active,boolean enabled,TurnCue cue){
         if(!active){clear();return;}
         if(!enabled||cue==null){suspend();return;}
+        if(speaking!=null&&(speaking.direction!=cue.direction||!speaking.sourceKey.equals(cue.sourceKey)))cancelAudio();
         if(tts==null)prepareFallback();
-        if(!gate.offer(cue,SystemClock.elapsedRealtime()))return;
-        stopPlayer();
-        if(tts!=null)tts.stop();
-        if(library.has(cue.direction)){
-            try{
-                MediaPlayer m=new MediaPlayer();
-                player=m;
-                m.setAudioAttributes(audio);
-                m.setDataSource(library.file(cue.direction).getAbsolutePath());
-                m.setOnPreparedListener(p->{if(player==p)p.start();});
-                m.setOnCompletionListener(p->{if(player==p)stopPlayer();});
-                m.setOnErrorListener((p,what,extra)->{if(player==p)stopPlayer();return true;});
-                m.prepareAsync();return;
-            }catch(Exception ignored){stopPlayer();}
-        }
-        if(ready&&tts!=null)tts.speak(cue.label(),TextToSpeech.QUEUE_FLUSH,null,"nav-"+SystemClock.elapsedRealtime());
+        VoiceSlot direction=VoiceSlot.maneuver(cue.direction),prefix=VoiceSlot.exactPrefix(cue.metres());
+        boolean recorded=library.has(direction);
+        boolean prefixRecorded=prefix!=null&&library.has(prefix);
+        boolean canSpeakDistance=ready||recorded&&prefixRecorded;
+        if(!recorded&&!ready){gate.offer(null,false,SystemClock.elapsedRealtime());return;}
+        SpokenTurnGate.Prompt prompt=gate.offer(cue,canSpeakDistance,SystemClock.elapsedRealtime());
+        if(prompt==SpokenTurnGate.Prompt.NONE)return;
+        cancelAudio();
+        speaking=cue;
+        if(prompt!=SpokenTurnGate.Prompt.APPROACH){sayDirection(direction,cue.label());return;}
+        String distance="بعد "+Math.round(cue.metres())+" متر";
+        if(prefixRecorded&&recorded&&play(prefix,()->sayDirection(direction,cue.label())))return;
+        if(!ready||tts==null)return;
+        if(!recorded){speak(distance+"، "+cue.label(),null);return;}
+        speak(distance,()->sayDirection(direction,cue.label()));
+    }
+    private void sayDirection(VoiceSlot direction,String text){
+        if(library.has(direction)&&play(direction,null))return;
+        if(ready)speak(text,null);
+    }
+    private boolean play(VoiceSlot slot,Runnable after){
+        try{
+            MediaPlayer m=new MediaPlayer();player=m;
+            m.setAudioAttributes(audio);m.setDataSource(library.file(slot).getAbsolutePath());
+            m.setOnPreparedListener(p->{if(player==p)p.start();});
+            m.setOnCompletionListener(p->{if(player==p){stopPlayer();if(after!=null)after.run();}});
+            m.setOnErrorListener((p,w,e)->{if(player==p)stopPlayer();return true;});
+            m.prepareAsync();return true;
+        }catch(Exception ignored){stopPlayer();return false;}
+    }
+    private void speak(String text,Runnable after){
+        if(!ready||tts==null)return;
+        String id="nav-"+(++serial);
+        pendingId=after==null?"":id;pendingDirection=after;
+        if(tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.ERROR){pendingId="";pendingDirection=null;}
     }
     private void prepareFallback(){
         tts=new TextToSpeech(context,status->{
             if(closed||status!=TextToSpeech.SUCCESS||tts==null)return;
             Set<Voice> voices=tts.getVoices();
             if(voices==null)return;
-            for(Voice v:voices)if(!v.isNetworkConnectionRequired()&&"ar".equals(v.getLocale().getLanguage())){
+            for(Voice voice:voices)if(!voice.isNetworkConnectionRequired()&&"ar".equals(voice.getLocale().getLanguage())){
                 tts.setAudioAttributes(audio);
-                ready=tts.setVoice(v)==TextToSpeech.SUCCESS;break;
+                ready=tts.setVoice(voice)==TextToSpeech.SUCCESS;break;
             }
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
+                public void onStart(String id){}
+                public void onDone(String id){ui.post(()->finishPrefix(id,true));}
+                public void onError(String id){ui.post(()->finishPrefix(id,false));}
+            });
         });
     }
-    void suspend(){gate.offer(null,SystemClock.elapsedRealtime());stopPlayer();if(tts!=null)tts.stop();}
+    private void finishPrefix(String id,boolean success){
+        if(closed||!pendingId.equals(id))return;
+        Runnable next=pendingDirection;pendingId="";pendingDirection=null;
+        if(success&&next!=null)next.run();
+    }
+    private void cancelAudio(){
+        speaking=null;pendingId="";pendingDirection=null;stopPlayer();if(tts!=null)tts.stop();
+    }
+    void suspend(){gate.offer(null,false,SystemClock.elapsedRealtime());cancelAudio();}
     void clear(){suspend();gate.reset();}
     void close(){closed=true;clear();if(tts!=null){tts.shutdown();tts=null;}}
     private void stopPlayer(){if(player!=null){player.release();player=null;}}

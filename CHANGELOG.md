@@ -1,3 +1,10 @@
+## 0.5.8-test - Early red cue and distance-qualified guidance
+
+- Show red from 50 m, holding briefly on small distance jitter, without moving the actual “turn now” threshold from 25 m.
+- Optional personal recordings for the exact 150 m and 100 m distance prefixes; use local Arabic speech with the measured distance when available, and never omit the prefix to give an early naked turn. Existing turn recordings and pairing remain in place.
+- Replace the guidance header with a compact speedometer; leave the arrow, distance and upcoming maneuver visible.
+- Update both devices for the new recording slots.
+
 ## 0.5.7-test - Recognize explicit slip-road exits
 
 - Recognize Google Maps directions such as “Take the slip road on the right,” without guessing a side from a road name or other text.

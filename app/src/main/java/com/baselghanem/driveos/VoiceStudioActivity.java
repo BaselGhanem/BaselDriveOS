@@ -29,7 +29,7 @@ public final class VoiceStudioActivity extends Activity {
     private MediaRecorder recorder;
     private MediaPlayer preview;
     private File temporary;
-    private TurnCue.Direction recording,pending;
+    private VoiceSlot recording,pending;
     private long started;
     private final Runnable end=()->stop(true);
 
@@ -52,7 +52,7 @@ public final class VoiceStudioActivity extends Activity {
         TextView title=label("الملاحة بصوتي",26,0xffeff9f8);
         title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         body.addView(title);
-        body.addView(label("سجل كل عبارة لحالها لمدة تصل لـ5 ثوان. التسجيلات تنحفظ على تلفونك وبتوصل تلقائيا للشاشة المربوطة، من دون رفع على الانترنت.",15,0xffa2bebf));
+        body.addView(label("سجل كل عبارة لحالها لمدة تصل لـ5 ثوان. سجل المسافة وحدها، والتطبيق بيركبها قبل الاتجاه. التسجيلات تنحفظ على تلفونك وبتوصل تلقائيا للشاشة المربوطة، من دون رفع على الانترنت.",15,0xffa2bebf));
         voiceSwitch=new Switch(this);
         voiceSwitch.setText("تشغيل توجيه Basel Drive");
         voiceSwitch.setTextColor(Color.WHITE);
@@ -61,15 +61,15 @@ public final class VoiceStudioActivity extends Activity {
         body.addView(voiceSwitch,new LinearLayout.LayoutParams(-1,dp(52)));
         banner=label(message.isEmpty()?"سجل وانت واقف. اذا ما في تسجيل، منستخدم صوت عربي محلي اذا متوفر على الشاشة.":message,14,0xff65dfd1);
         body.addView(banner);
-        for(TurnCue.Direction d:TurnCue.Direction.values())addSlot(d);
+        for(VoiceSlot d:VoiceSlot.values())addSlot(d);
     }
 
-    private void addSlot(TurnCue.Direction d){
+    private void addSlot(VoiceSlot d){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(0xff112b2e);panel.setPadding(dp(12),dp(8),dp(12),dp(4));
         LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,-2);pp.topMargin=dp(8);body.addView(panel,pp);
         boolean exists=library.has(d);
-        panel.addView(label(d.label+(exists?"  ·  مسجل":""),16,0xffeff9f8));
+        panel.addView(label(d.label()+(exists?"  ·  مسجل":""),16,0xffeff9f8));
         LinearLayout row=new LinearLayout(this);panel.addView(row);
         Button record=button(recording==d?"وقف واحفظ":exists?"سجل من جديد":"سجل");
         row.addView(record,new LinearLayout.LayoutParams(0,dp(52),1));
@@ -79,12 +79,12 @@ public final class VoiceStudioActivity extends Activity {
             Button play=button("اسمع");row.addView(play,new LinearLayout.LayoutParams(0,dp(52),1));
             play.setOnClickListener(v->preview(d));
             Button remove=button("حذف");row.addView(remove,new LinearLayout.LayoutParams(0,dp(52),1));
-            remove.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("حذف التسجيل؟").setMessage(d.label)
+            remove.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("حذف التسجيل؟").setMessage(d.label())
                 .setNegativeButton("الغاء",null).setPositiveButton("حذف",(dialog,i)->{releasePreview();library.remove(d);render("انحذف التسجيل. بيتحدث على الشاشة عند الاتصال.");}).show());
         }
     }
 
-    private void request(TurnCue.Direction d){
+    private void request(VoiceSlot d){
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
             pending=d;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},MIC);return;
         }
@@ -93,12 +93,12 @@ public final class VoiceStudioActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
         if(code!=MIC)return;
-        TurnCue.Direction d=pending;pending=null;
+        VoiceSlot d=pending;pending=null;
         if(d!=null&&results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)record(d);
         else banner.setText("سماح الميكروفون مطلوب للتسجيل بس.");
     }
     @SuppressWarnings("deprecation")
-    private void record(TurnCue.Direction d){
+    private void record(VoiceSlot d){
         if(recorder!=null||isFinishing())return;
         releasePreview();
         try{
@@ -114,14 +114,14 @@ public final class VoiceStudioActivity extends Activity {
             recorder.setOnErrorListener((r,what,extra)->{if(r==recorder)stop(false);});
             recorder.prepare();recorder.start();
             recording=d;started=SystemClock.elapsedRealtime();
-            render("عم نسجل: "+d.label);
+            render("عم نسجل: "+d.label());
             handler.postDelayed(end,5000);
         }catch(Exception ex){stop(false);render("ما قدرنا نبلش التسجيل. تأكد ان الميكروفون مش مستخدم بتطبيق تاني.");}
     }
 
     private void stop(boolean save){
         handler.removeCallbacks(end);
-        TurnCue.Direction d=recording;recording=null;
+        VoiceSlot d=recording;recording=null;
         MediaRecorder r=recorder;recorder=null;
         if(r==null){if(temporary!=null){temporary.delete();temporary=null;}return;}
         boolean ok=false;
@@ -136,7 +136,7 @@ public final class VoiceStudioActivity extends Activity {
         if(temporary!=null){temporary.delete();temporary=null;}
         if(save&&!isFinishing())render(message);
     }
-    private void preview(TurnCue.Direction d){
+    private void preview(VoiceSlot d){
         releasePreview();
         try{
             preview=new MediaPlayer();

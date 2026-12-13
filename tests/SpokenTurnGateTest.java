@@ -1,23 +1,41 @@
 package com.baselghanem.driveos;
 public final class SpokenTurnGateTest {
-  private static void expect(boolean want,boolean actual,String name){if(want!=actual)throw new AssertionError(name);}
-  private static TurnCue cue(String text){return TurnCue.read(text,"");}
+  private static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
+  private static void want(SpokenTurnGate g,SpokenTurnGate.Prompt match,String text,boolean dist,long now){
+    TurnCue cue=text==null?null:TurnCue.read(text,"");
+    if(text!=null&&cue==null)throw new AssertionError("unrecognized test cue");
+    if(g.offer(cue,dist,now)!=match)throw new AssertionError(text+" expected "+match);
+  }
   public static void main(String[] args){
-    SpokenTurnGate gate=new SpokenTurnGate();
-    expect(false,gate.offer(cue("Turn right in 700 m"),1000),"far");
-    expect(true,gate.offer(cue("Turn right in 90 m"),3500),"near with prior matching cue");
-    expect(false,gate.offer(cue("Turn right now"),6000),"no repeat at Now");
-    expect(false,gate.offer(cue("Turn right in 14 m"),8500),"same");
-    expect(false,gate.offer(null,11000),"lost");
-    expect(false,gate.offer(cue("Turn right in 20 m"),13500),"same after reconnect");
-    expect(false,gate.offer(cue("Turn right in 400 m"),16000),"far reset first");
-    expect(false,gate.offer(cue("Turn right in 390 m"),18500),"far reset confirm");
-    expect(true,gate.offer(cue("Turn right in 16 m"),24000),"same generic turn on next street");
-    expect(true,gate.offer(cue("Turn left now"),28000),"left on next street");
-    expect(false,gate.offer(cue("Continue straight"),30500),"confirm straight");
-    expect(true,gate.offer(cue("Continue straight"),33000),"straight");
-    gate.reset();
-    expect(true,gate.offer(cue("Take the right exit now"),35000),"exit separate");
-    System.out.println("PASS: real current maneuvers, approach safety, repeated turn, disconnect dedup and reset");
+    SpokenTurnGate g=new SpokenTurnGate();
+    varSample(g);
+    check(VoiceSlot.exactPrefix(150)==VoiceSlot.AFTER_150_METRES,"150 m recording");
+    check(VoiceSlot.exactPrefix(100)==VoiceSlot.AFTER_100_METRES,"100 m recording");
+    check(VoiceSlot.exactPrefix(92)==null,"do not round to a recording");
+    check(VoiceSlot.maneuver(TurnCue.Direction.RIGHT).name().equals("RIGHT"),"preserve older stored clips");
+    System.out.println("PASS: distance-qualified voice, exact recorded prefixes, approach/now dedup, and safe missing audio");
+  }
+  private static void varSample(SpokenTurnGate g){
+    SpokenTurnGate.Prompt none=SpokenTurnGate.Prompt.NONE;
+    want(g,none,"Turn right in 700 m",true,1000);
+    want(g,SpokenTurnGate.Prompt.APPROACH,"Turn right in 150 m",true,3500);
+    want(g,none,"Turn right in 100 m",true,6000);
+    want(g,none,"Turn right in 50 m",true,8500);
+    want(g,SpokenTurnGate.Prompt.NOW,"Turn right in 25 m",true,10000);
+    want(g,none,"Turn right now",true,11500);
+    want(g,none,null,false,12500);
+    want(g,none,"Turn right in 14 m",true,14000);
+    want(g,none,"Turn right in 400 m",true,18000);
+    want(g,none,"Turn right in 390 m",true,20000);
+    want(g,SpokenTurnGate.Prompt.APPROACH,"Turn right in 100 m",true,22000);
+    want(g,SpokenTurnGate.Prompt.NOW,"Turn left now",true,26000);
+    g.reset();
+    want(g,none,"Turn right in 150 m",false,1000);
+    want(g,none,"Turn right in 100 m",false,3500);
+    want(g,none,"Turn right",false,5500);
+    want(g,SpokenTurnGate.Prompt.NOW,"Turn right now",false,8500);
+    g.reset();
+    want(g,none,"Continue straight",true,1000);
+    want(g,SpokenTurnGate.Prompt.STRAIGHT,"Continue straight",true,3500);
   }
 }

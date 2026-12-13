@@ -157,7 +157,7 @@ public final class CompanionSync extends Service {
                 out.write(("PING:"+p[2]).getBytes("UTF-8"));out.flush();
                 if(!"OK".equals(in.readUTF()))throw new IOException("Not authenticated");
                 VoiceGuide voices=new VoiceGuide(this);
-                TurnCue.Direction requestedVoice=null;
+                VoiceSlot requestedVoice=null;
                 while(alive&&now.equals(code)){
                   JSONObject frame=snapshot();
                   voices.addSnapshot(frame,requestedVoice);

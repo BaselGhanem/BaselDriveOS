@@ -31,7 +31,8 @@ final class DriveDashboard {
     private final Gauge gauge;
     private final FrameLayout cuePanel;
     private final TurnArrow cueArrow;
-    private final TextView cueCaption,cueText,cueDistance,cueSpeed,cueNext,cueWait,gpsSource;
+    private final TextView cueText,cueDistance,cueNext,cueWait,gpsSource;
+    private final CompactSpeedometer cueSpeedometer;
     private TurnCue.Direction previousDirection;
     private TextView clock,date,battery,state,tripTitle,tripDetail,weatherTitle,weatherDetail,prayerTitle,prayerDetail,navTitle,navDetail;
     private BatteryGlyph batteryGlyph;
@@ -129,14 +130,14 @@ final class DriveDashboard {
         cuePanel=new FrameLayout(a);cuePanel.setBackground(panel(20,0xff102e34,0xff08171e,0xff35656b));
         LinearLayout cueStack=column();cueStack.setGravity(Gravity.CENTER);cueStack.setPadding(dp(8),dp(10),dp(8),dp(12));
         cuePanel.addView(cueStack,new FrameLayout.LayoutParams(-1,-1));
-        cueCaption=text("اللفة الجاية",14,MUTED,true);cueCaption.setGravity(Gravity.CENTER);cueStack.addView(cueCaption);
+        cueSpeedometer=new CompactSpeedometer(a);
+        cueStack.addView(cueSpeedometer,new LinearLayout.LayoutParams(dp(108),dp(wide&&h<430?62:74)));
         cueArrow=new TurnArrow(a);cueStack.addView(cueArrow,new LinearLayout.LayoutParams(-1,0,1));
         cueWait=text("◌",45,TEAL,true);cueWait.setGravity(Gravity.CENTER);cueWait.setVisibility(View.GONE);
         cueWait.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         cueStack.addView(cueWait,new LinearLayout.LayoutParams(-1,0,1));
         cueText=text("",27,WHITE,true);cueText.setGravity(Gravity.CENTER);cueText.setMaxLines(1);cueStack.addView(cueText);
         cueDistance=text("",25,TEAL,true);cueDistance.setGravity(Gravity.CENTER);cueDistance.setMaxLines(1);cueStack.addView(cueDistance);
-        cueSpeed=text("",15,MUTED,true);cueSpeed.setGravity(Gravity.CENTER);cueSpeed.setMaxLines(1);cueStack.addView(cueSpeed);
         cueNext=text("",14,0xffc3dfdf,true);cueNext.setGravity(Gravity.CENTER);cueNext.setMaxLines(1);
         cueNext.setEllipsize(android.text.TextUtils.TruncateAt.END);cueNext.setVisibility(View.GONE);cueStack.addView(cueNext);
         visual.addView(cuePanel,new FrameLayout.LayoutParams(-1,-1));cuePanel.setVisibility(View.GONE);
@@ -356,34 +357,27 @@ final class DriveDashboard {
         cueArrow.setVisibility(liveCue?View.VISIBLE:View.GONE);
         cueWait.setVisibility(!idle&&!liveCue?View.VISIBLE:View.GONE);
         double speed=latest.optDouble("speedKmh",Double.NaN);
-        String speedLine="السرعة  "+(Double.isNaN(speed)||Double.isInfinite(speed)||speed<0?"—":Math.round(speed)+" كم/س");
+        cueSpeedometer.update(speed);
         if(!liveCue){
             updatePip(null,TurnCue.Stage.NORMAL,"",idle?"ما في رحلة نشطة":panel==TripGate.Panel.WAITING_PHONE?"انقطع الربط":panel==TripGate.Panel.WAITING_ACCESS?"الوصول للخرائط غير متاح":"بانتظار توجيه الخرائط","","");
             cueArrow.update(null,TurnCue.Stage.NORMAL,"");previousDirection=null;
             cueNext.setVisibility(View.GONE);
             if(idle){presentation.clear();return;}
-            cueCaption.setText("الملاحة");
-            cueCaption.setTextColor(MUTED);
             cueText.setText(panel==TripGate.Panel.WAITING_PHONE?"انقطع الربط مع الهاتف":
                 panel==TripGate.Panel.WAITING_ACCESS?"الوصول للخرائط غير متاح":"بانتظار توجيه الخرائط");
             cueText.setTextSize(19*scale);
             cueDistance.setText(panel==TripGate.Panel.WAITING_PHONE?"عم نحاول نرجع الاتصال":"بيرجع السهم لما يوصل توجيه جديد");
             cueDistance.setTextSize(14*scale);cueDistance.setTextColor(TEAL);
             cueDistance.setVisibility(View.VISIBLE);
-            cueSpeed.setText(speedLine);
             return;
         }
         cueText.setTextSize(27*scale);cueDistance.setTextSize(25*scale);
         TurnCue.Stage stage=presentation.update(cue,android.os.SystemClock.elapsedRealtime());
         boolean forward=NavPresentation.continueFirst(cue);
-        boolean now=stage==TurnCue.Stage.NOW,near=stage==TurnCue.Stage.NEAR;
+        boolean now=cue.stage()==TurnCue.Stage.NOW;
         TurnCue.Direction direction=forward?TurnCue.Direction.STRAIGHT:cue.direction;
-        boolean exit=direction==TurnCue.Direction.EXIT||direction==TurnCue.Direction.EXIT_LEFT||direction==TurnCue.Direction.EXIT_RIGHT;
         boolean circle=direction==TurnCue.Direction.ROUNDABOUT;
-        cueCaption.setText(forward?"التوجيه الحالي":now?(exit?"المخرج هلق":circle?"الدوار هلق":"المناورة هلق"):
-            near?(exit?"المخرج قرب":circle?"الدوار قرب":"اللفة قربت"):(exit?"المخرج الجاي":"المناورة الجاية"));
         int accent=TurnArrow.accent(stage);
-        cueCaption.setTextColor(stage==TurnCue.Stage.NORMAL?MUTED:accent);
         cueDistance.setTextColor(accent);
         cueArrow.update(direction,stage,circle?cue.exitNumber:"");
         String pipArrival=TurnCue.trip(latest.optString("navTitle",""),latest.optString("navDetail","")).eta;
@@ -393,7 +387,6 @@ final class DriveDashboard {
             previousDirection=direction;
         }
         cueText.setText(forward?"كمل دغري":cue.label());
-        cueSpeed.setText(speedLine);
         cueDistance.setText(cue.distance.isEmpty()?"":(now?"":"بعد ")+cue.distance);
         cueDistance.setVisibility(cue.distance.isEmpty()?View.GONE:View.VISIBLE);
         cueNext.setVisibility(forward||following!=null?View.VISIBLE:View.GONE);
@@ -693,6 +686,46 @@ final class DriveDashboard {
     }
     private void cardAction(LinearLayout l,String label,Runnable click,int height,boolean main){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,height);p.topMargin=dp(10);l.addView(button(label,click,main),p);
+    }
+
+    private static final class CompactSpeedometer extends View {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF bounds=new RectF();
+        private static final Typeface NUMBERS=Typeface.create("sans-serif-medium",Typeface.NORMAL);
+        private long speed=-1;
+        CompactSpeedometer(Context context){super(context);setContentDescription("السرعة غير متاحة");}
+        void update(double raw){
+            long next=Double.isNaN(raw)||Double.isInfinite(raw)||raw<0?-1:Math.round(raw);
+            if(next==speed)return;
+            speed=next;
+            setContentDescription(speed<0?"السرعة غير متاحة":"السرعة "+speed+" كم في الساعة");
+            invalidate();
+        }
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float h=getHeight(),w=getWidth(),r=Math.min(w*.36f,h*.45f),x=w*.5f,y=h*.52f;
+            if(r<=1)return;
+            bounds.set(x-r,y-r,x+r,y+r);
+            paint.setStrokeCap(Paint.Cap.ROUND);paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(0xff345158);paint.setStrokeWidth(r*.075f);
+            canvas.drawArc(bounds,145,250,false,paint);
+            if(speed>0){
+                paint.setColor(TEAL);
+                canvas.drawArc(bounds,145,(float)Math.min(speed/160d,1d)*250,false,paint);
+            }
+            paint.setStrokeWidth(r*.033f);
+            for(int t=0;t<=10;t++){
+                double theta=Math.toRadians(145+t*25);
+                float xx=(float)Math.cos(theta), yy=(float)Math.sin(theta);
+                paint.setColor(t%5==0?0xff81b4b6:0xff527379);
+                canvas.drawLine(x+xx*r*.78f,y+yy*r*.78f,x+xx*r*.88f,y+yy*r*.88f,paint);
+            }
+            paint.setStyle(Paint.Style.FILL);paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(NUMBERS);
+            paint.setTextSize(r*.80f);paint.setColor(WHITE);
+            canvas.drawText(speed<0?"—":Long.toString(speed),x,y+r*.18f,paint);
+            paint.setTextSize(r*.31f);paint.setColor(MUTED);
+            canvas.drawText("كم/س",x,y+r*.57f,paint);
+        }
     }
 
     private static final class Gauge extends View {

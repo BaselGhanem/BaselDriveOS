@@ -3,6 +3,8 @@ package com.baselghanem.driveos;
 /** Suppresses transient colour regressions on the same instruction, never carries across new roads/turns. */
 final class NavPresentation {
     static final double TURN_PREVIEW_METRES=300;
+    static final double RED_PREVIEW_METRES=50;
+    private static final double RED_HOLD_METRES=65;
     private static final long HOLD_MS=8500;
     private String source="";
     private TurnCue.Direction direction;
@@ -22,10 +24,11 @@ final class NavPresentation {
         }
         double metres=cue.metres();
         TurnCue.Stage measured=cue.stage();
+        if(cue.direction!=TurnCue.Direction.STRAIGHT&&metres<=RED_PREVIEW_METRES)measured=TurnCue.Stage.NOW;
         boolean recent=confirmedAt>=0&&now>=confirmedAt&&now-confirmedAt<=HOLD_MS;
         if(measured==TurnCue.Stage.NOW){confirmedAt=now;stage=measured;return stage;}
         if(recent&&Double.isInfinite(metres))return stage;
-        if(recent&&stage==TurnCue.Stage.NOW&&metres<=42)return stage;
+        if(recent&&stage==TurnCue.Stage.NOW&&metres<=RED_HOLD_METRES)return stage;
         if(recent&&stage==TurnCue.Stage.NEAR&&metres>120&&metres<=145)return stage;
         stage=measured;
         confirmedAt=Double.isInfinite(metres)?-1:now;

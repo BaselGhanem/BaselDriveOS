@@ -22,22 +22,22 @@ final class VoiceGuide {
     }
     boolean enabled(){return prefs.getBoolean("enabled",false);}
     void setEnabled(boolean enabled){prefs.edit().putBoolean("enabled",enabled).apply();}
-    File file(TurnCue.Direction d){return new File(dir,d.name()+".m4a");}
-    String revision(TurnCue.Direction d){
+    File file(VoiceSlot d){return new File(dir,d.name()+".m4a");}
+    String revision(VoiceSlot d){
         return file(d).isFile()?prefs.getString("clip."+d.name(),""):"";
     }
-    boolean has(TurnCue.Direction d){return !revision(d).isEmpty();}
-    static TurnCue.Direction requested(String ack) {
+    boolean has(VoiceSlot d){return !revision(d).isEmpty();}
+    static VoiceSlot requested(String ack) {
         if(ack==null||!ack.startsWith(ASK))return null;
-        try{return TurnCue.Direction.valueOf(ack.substring(ASK.length()));}
+        try{return VoiceSlot.valueOf(ack.substring(ASK.length()));}
         catch(IllegalArgumentException ignored){return null;}
     }
-    void remove(TurnCue.Direction d){
+    void remove(VoiceSlot d){
         new AtomicFile(file(d)).delete();
         prefs.edit().remove("clip."+d.name()).apply();
     }
-    void clear(){for(TurnCue.Direction d:TurnCue.Direction.values())remove(d);}
-    void save(TurnCue.Direction d, byte[] bytes) throws Exception {
+    void clear(){for(VoiceSlot d:VoiceSlot.values())remove(d);}
+    void save(VoiceSlot d, byte[] bytes) throws Exception {
         if(!validClip(bytes))throw new IOException("Invalid clip");
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot store clip");
         String rev=digest(bytes);
@@ -66,11 +66,11 @@ final class VoiceGuide {
         for(byte v:hash)hex.append(Character.forDigit((v>>4)&15,16)).append(Character.forDigit(v&15,16));
         return hex.toString();
     }
-    void addSnapshot(JSONObject data,TurnCue.Direction wanted)throws Exception {
+    void addSnapshot(JSONObject data,VoiceSlot wanted)throws Exception {
         JSONObject metadata=new JSONObject();
         boolean enabled=enabled();
         data.put("voiceEnabled",enabled);
-        for(TurnCue.Direction d:TurnCue.Direction.values()){
+        for(VoiceSlot d:VoiceSlot.values()){
             String rev=revision(d);
             if(!rev.isEmpty())metadata.put(d.name(),rev);
         }
@@ -90,7 +90,7 @@ final class VoiceGuide {
         String slot=data.optString("voiceSlot");
         String encoded=data.optString("voiceClip");
         String next="DONE";
-        for(TurnCue.Direction d:TurnCue.Direction.values()){
+        for(VoiceSlot d:VoiceSlot.values()){
             String rev=metadata.optString(d.name());
             if(rev.isEmpty()){if(has(d))remove(d);continue;}
             if(rev.length()!=64||!rev.matches("[0-9a-f]{64}")||rev.equals(revision(d)))continue;
