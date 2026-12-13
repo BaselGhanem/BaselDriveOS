@@ -1,3 +1,9 @@
+## 0.5.9-test - Arrival countdown and speed freshness
+
+- Keep a recent fix as a clearly labeled last reading for up to 10 seconds from its measurement, with no live speed arc. Show a dash plus stopped only for fresh GPS zero; otherwise show unavailable when the fix expires.
+
+- Show a large, explicitly estimated countdown with seconds and keep maneuver distance next to the arrow, not on the arrival card. Track the first ETA and show how many minutes the current ETA moved since then. Store the latest trip estimates locally on the car, not on a server.
+
 ## 0.5.8-test - Early red cue and distance-qualified guidance
 
 - Show red from 50 m, holding briefly on small distance jitter, without moving the actual “turn now” threshold from 25 m.

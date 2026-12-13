@@ -29,6 +29,12 @@ final class DriveDashboard {
     private final Typeface arabic;
     private final float scale;
     private final Gauge gauge;
+    private final SpeedHold speedHold=new SpeedHold();
+    private final ArrivalCountdown arrivalCountdown=new ArrivalCountdown();
+    private boolean largeCountdown;
+    private final android.content.SharedPreferences arrivalStore;
+    private boolean arrivalLogged;
+    private String savedFirstEta="",savedLatestEta="";
     private final FrameLayout cuePanel;
     private final TurnArrow cueArrow;
     private final TextView cueText,cueDistance,cueNext,cueWait,gpsSource;
@@ -58,6 +64,7 @@ final class DriveDashboard {
 
     DriveDashboard(Activity a,Runnable setup,Runnable update,Runnable maps,Runnable disconnect,java.util.function.Consumer<String> go){
         this.a=a;spokenTurns=new SpokenTurns(a);
+        arrivalStore=a.getSharedPreferences("local_trip_estimate",Context.MODE_PRIVATE);
         int w=a.getResources().getConfiguration().screenWidthDp;
         int h=a.getResources().getConfiguration().screenHeightDp;
         boolean wide=w>=700 && w>h;
@@ -185,7 +192,8 @@ final class DriveDashboard {
         quick.addView(radio,radioSize);
         LinearLayout location=card(0xff14272f,0xff0a161a);
         location.addView(text("باقي للوصول",14,TEAL,true));
-        tripTitle=text("ما في رحلة نشطة",20,WHITE,true);tripTitle.setMaxLines(2);location.addView(tripTitle);
+        tripTitle=text("ما في رحلة نشطة",20,WHITE,true);tripTitle.setMaxLines(1);
+        tripTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);location.addView(tripTitle);
         tripDetail=text("المعلومات بتظهر حسب اللي بترسله خرائط Google",13,MUTED,false);tripDetail.setMaxLines(2);location.addView(tripDetail);
         LinearLayout.LayoutParams loc=wide?new LinearLayout.LayoutParams(-1,0,.95f):new LinearLayout.LayoutParams(-1,-2);
         loc.topMargin=dp(10); center.addView(location,loc);
@@ -230,6 +238,8 @@ final class DriveDashboard {
     private final Runnable tick=new Runnable(){public void run(){
         if(a.isFinishing())return;
         Date now=new Date();clock.setText(clockFmt.format(now));date.setText(dateFmt.format(now));
+        renderSpeed();
+        if(phoneOnline)renderArrival();
         root.postDelayed(this,1000-System.currentTimeMillis()%1000);
     }};
     View view(){return shell;}
@@ -256,12 +266,12 @@ final class DriveDashboard {
         pipDistance.setVisibility(distance.isEmpty()?View.GONE:View.VISIBLE);
         pipEta.setText(eta);pipEta.setVisibility(eta.isEmpty()?View.GONE:View.VISIBLE);
     }
-    void clearTrip(){trips.clear();presentation.clear();spokenTurns.clear();}
+    void clearTrip(){trips.clear();presentation.clear();spokenTurns.clear();speedHold.clear();arrivalCountdown.clear();arrivalLogged=false;renderSpeed();}
     void close(){spokenTurns.close();travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
         trips.lost();spokenTurns.suspend();phoneOnline=false;requestSlot="";travelPrayer.hide();shortcuts.setVisibility(View.GONE);
         latest=new JSONObject();state.setText("○  "+status);state.setTextColor(0xffffd298);battery.setText("—%");batteryGlyph.update(-1,false);
-        tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");gauge.update(Double.NaN);navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null,trips.panel(false,false,false));
+        arrivalCountdown.pause();largeCountdown=false;tripTitle.setTextSize(20*scale);tripTitle.setTextDirection(View.TEXT_DIRECTION_LOCALE);tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");speedHold.missing();renderSpeed();navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null,trips.panel(false,false,false));
     }
     void data(JSONObject d){
         latest=d;phoneOnline=true; state.setText("●  مزامنة مباشرة");state.setTextColor(TEAL);
@@ -269,10 +279,41 @@ final class DriveDashboard {
         batteryGlyph.update(p,d.optBoolean("charging"));
         if(d.has("lat")&&d.has("lon")&&live!=null&&d.optLong("ageSeconds",Long.MAX_VALUE)<=60)
             live.setLocation(d.optDouble("lat"),d.optDouble("lon"));
-        gauge.update(d.optDouble("speedKmh",Double.NaN));
+        speedHold.packet(d.optDouble("speedKmh",Double.NaN),d.optLong("ageSeconds",Long.MAX_VALUE),android.os.SystemClock.elapsedRealtime());
+        renderSpeed();
         refreshNavigation();
     }
 
+    private void renderSpeed(){
+        SpeedHold.Reading speed=speedHold.at(android.os.SystemClock.elapsedRealtime());
+        gauge.update(speed);cueSpeedometer.update(speed);
+    }
+
+    private void rememberArrival(boolean active,long wallTime){
+        if(!active){arrivalLogged=false;return;}
+        if(!arrivalLogged){
+            arrivalLogged=true;savedFirstEta=savedLatestEta="";
+            arrivalStore.edit().putLong("trip_seen_at",wallTime).remove("first_eta")
+                .remove("latest_eta").remove("updated_at").apply();
+        }
+        String first=arrivalCountdown.initialEstimate(),current=arrivalCountdown.currentEstimate();
+        if(current.isEmpty()||first.equals(savedFirstEta)&&current.equals(savedLatestEta))return;
+        savedFirstEta=first;savedLatestEta=current;
+        arrivalStore.edit().putString("first_eta",first).putString("latest_eta",current)
+            .putLong("updated_at",wallTime).apply();
+    }
+    private void renderArrival(){
+        long now=android.os.SystemClock.elapsedRealtime();
+        boolean large=arrivalCountdown.seconds(now)>=0;
+        if(large!=largeCountdown){
+            largeCountdown=large;
+            tripTitle.setTextSize((large?34:20)*scale);
+            tripTitle.setTextDirection(large?View.TEXT_DIRECTION_LTR:View.TEXT_DIRECTION_LOCALE);
+        }
+        String title=arrivalCountdown.primary(now),detail=arrivalCountdown.detail(now);
+        if(!title.contentEquals(tripTitle.getText()))tripTitle.setText(title);
+        if(!detail.contentEquals(tripDetail.getText()))tripDetail.setText(detail);
+    }
     private void refreshLive(){
         if(live==null)return;
         weatherTitle.setText(live.weatherTitle());weatherDetail.setText(live.weatherDetail());weatherGlyph.update(live.weatherCode(),live.weatherDay());
@@ -298,17 +339,11 @@ final class DriveDashboard {
         }
         if(!active)travelPrayer.hide();
         updateShortcuts(active);
-        tripTitle.setText(!trip.eta.isEmpty()?"الوصول  "+trip.eta:!trip.remaining.isEmpty()?trip.remaining:active?"ما وصل وقت الوصول":"ما في رحلة نشطة");
-        String remaining=trip.remaining;
-        if(remaining.isEmpty()&&!trip.eta.isEmpty()){
-            java.util.Calendar now=java.util.Calendar.getInstance();
-            int min=TurnCue.estimatedMinutes(trip.eta,now.get(java.util.Calendar.HOUR_OF_DAY),now.get(java.util.Calendar.MINUTE));
-            if(min>=0)remaining="باقي تقريبا "+(min>=60?(min/60)+" س ":"")+(min%60)+" د";
-        }
-        String next=cue!=null&&!cue.distance.isEmpty()?"المناورة الجاية بعد "+cue.distance:"";
-        String info=remaining;
-        if(!next.isEmpty())info+=(info.isEmpty()?"":"\n")+next;
-        tripDetail.setText(info.isEmpty()?(active?"المعلومات بتظهر عند توفرها":"ابدأ رحلة على الهاتف"):info);
+        java.util.Calendar wall=java.util.Calendar.getInstance();
+        arrivalCountdown.sync(active,trip,wall.get(java.util.Calendar.HOUR_OF_DAY),
+            wall.get(java.util.Calendar.MINUTE),wall.get(java.util.Calendar.SECOND),android.os.SystemClock.elapsedRealtime());
+        rememberArrival(active,wall.getTimeInMillis());
+        renderArrival();
         if(TurnCue.arrivalOnly(detail))navDetail.setText("");
         else navDetail.setText(detail.isEmpty()?(active?"من خرائط Google":latest.optBoolean("navAccess")?"ابدأ رحلة في خرائط Google على الهاتف":"من Companion، فعل ارشادات الخرائط"):detail);
         spokenTurns.update(active,latest.optBoolean("voiceEnabled"),detected&&panel==TripGate.Panel.LIVE?cue:null);
@@ -356,8 +391,6 @@ final class DriveDashboard {
         gpsSource.setVisibility(idle?View.VISIBLE:View.GONE);
         cueArrow.setVisibility(liveCue?View.VISIBLE:View.GONE);
         cueWait.setVisibility(!idle&&!liveCue?View.VISIBLE:View.GONE);
-        double speed=latest.optDouble("speedKmh",Double.NaN);
-        cueSpeedometer.update(speed);
         if(!liveCue){
             updatePip(null,TurnCue.Stage.NORMAL,"",idle?"ما في رحلة نشطة":panel==TripGate.Panel.WAITING_PHONE?"انقطع الربط":panel==TripGate.Panel.WAITING_ACCESS?"الوصول للخرائط غير متاح":"بانتظار توجيه الخرائط","","");
             cueArrow.update(null,TurnCue.Stage.NORMAL,"");previousDirection=null;
@@ -692,14 +725,11 @@ final class DriveDashboard {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF bounds=new RectF();
         private static final Typeface NUMBERS=Typeface.create("sans-serif-medium",Typeface.NORMAL);
-        private long speed=-1;
-        CompactSpeedometer(Context context){super(context);setContentDescription("السرعة غير متاحة");}
-        void update(double raw){
-            long next=Double.isNaN(raw)||Double.isInfinite(raw)||raw<0?-1:Math.round(raw);
-            if(next==speed)return;
-            speed=next;
-            setContentDescription(speed<0?"السرعة غير متاحة":"السرعة "+speed+" كم في الساعة");
-            invalidate();
+        private SpeedHold.Reading reading=new SpeedHold().at(0);
+        CompactSpeedometer(Context context){super(context);setContentDescription(reading.description());}
+        void update(SpeedHold.Reading next){
+            if(reading.state==next.state&&Double.compare(reading.value,next.value)==0)return;
+            reading=next;setContentDescription(reading.description());invalidate();
         }
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);
@@ -709,9 +739,9 @@ final class DriveDashboard {
             paint.setStrokeCap(Paint.Cap.ROUND);paint.setStyle(Paint.Style.STROKE);
             paint.setColor(0xff345158);paint.setStrokeWidth(r*.075f);
             canvas.drawArc(bounds,145,250,false,paint);
-            if(speed>0){
+            if(reading.state==SpeedHold.State.LIVE&&reading.value>0){
                 paint.setColor(TEAL);
-                canvas.drawArc(bounds,145,(float)Math.min(speed/160d,1d)*250,false,paint);
+                canvas.drawArc(bounds,145,(float)Math.min(reading.value/160d,1d)*250,false,paint);
             }
             paint.setStrokeWidth(r*.033f);
             for(int t=0;t<=10;t++){
@@ -721,10 +751,11 @@ final class DriveDashboard {
                 canvas.drawLine(x+xx*r*.78f,y+yy*r*.78f,x+xx*r*.88f,y+yy*r*.88f,paint);
             }
             paint.setStyle(Paint.Style.FILL);paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(NUMBERS);
-            paint.setTextSize(r*.80f);paint.setColor(WHITE);
-            canvas.drawText(speed<0?"—":Long.toString(speed),x,y+r*.18f,paint);
-            paint.setTextSize(r*.31f);paint.setColor(MUTED);
-            canvas.drawText("كم/س",x,y+r*.57f,paint);
+            paint.setTextSize(r*(reading.state==SpeedHold.State.UNKNOWN?.38f:.80f));
+            paint.setColor(reading.state==SpeedHold.State.LAST?0xffffb45e:WHITE);
+            canvas.drawText(reading.valueText(),x,y+r*.18f,paint);
+            paint.setTextSize(r*(reading.state==SpeedHold.State.LAST?.25f:.31f));paint.setColor(MUTED);
+            canvas.drawText(reading.unitText(),x,y+r*.57f,paint);
         }
     }
 
@@ -745,18 +776,18 @@ final class DriveDashboard {
             horizon=w>0&&h>0?new RadialGradient(w*.51f,h*.61f,w*.53f,new int[]{0x987ab4a5,0x406c9d91,0x006c9d91},null,Shader.TileMode.CLAMP):null;
         }
         private double speed=Double.NaN;
+        private SpeedHold.Reading reading=new SpeedHold().at(0);
         private float displayedArc,arcStart,arcTarget;
         private long arcAt;
         Gauge(Context c){super(c);setContentDescription("سرعة الهاتف غير متاحة");}
-        void update(double next){
-            double sane=Double.isNaN(next)||Double.isInfinite(next)||next<0?Double.NaN:next;
-            if(Double.compare(speed,sane)==0)return;
-            speed=sane;
+        void update(SpeedHold.Reading next){
+            if(reading.state==next.state&&Double.compare(reading.value,next.value)==0)return;
+            reading=next;speed=next.state==SpeedHold.State.LIVE?next.value:Double.NaN;
             arcStart=displayedArc;
             arcTarget=Double.isNaN(speed)?0:(float)Math.min(speed/160d,1d)*260;
             arcAt=android.os.SystemClock.uptimeMillis();
             if(Double.isNaN(speed)||speed==0)displayedArc=arcTarget;
-            setContentDescription(Double.isNaN(speed)?"سرعة الهاتف غير متاحة":"السرعة من الهاتف "+Math.round(speed)+" كم في الساعة");
+            setContentDescription(reading.description());
             invalidate();
         }
         @Override protected void onDraw(Canvas c){
@@ -796,9 +827,10 @@ final class DriveDashboard {
                 p.setStrokeWidth(r*.060f);p.setColor(TEAL);c.drawArc(oval,140,sweep,false,p);
             }
             p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setColor(WHITE);
-            p.setTypeface(numberTypeface);p.setTextSize(r*.70f);
-            c.drawText(Double.isNaN(speed)?"—":String.format(Locale.US,"%.0f",speed),cx,cy+r*.16f,p);
-            p.setColor(MUTED);p.setTextSize(r*.18f);c.drawText("كم/س",cx,cy+r*.43f,p);
+            p.setTypeface(numberTypeface);p.setTextSize(r*(reading.state==SpeedHold.State.UNKNOWN?.34f:.70f));
+            p.setColor(reading.state==SpeedHold.State.LAST?0xffffb45e:WHITE);
+            c.drawText(reading.valueText(),cx,cy+r*.16f,p);
+            p.setColor(MUTED);p.setTextSize(r*.18f);c.drawText(reading.unitText(),cx,cy+r*.43f,p);
             c.save();c.translate(cx,h*.78f);float k=Math.min(w*.105f,h*.13f);c.scale(k,k);
             poly(c,1,1,car,0xff23474f);
             poly(c,1,1,windshield,0xff0a171e);
