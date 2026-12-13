@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+ <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+ <application>
+  <activity android:name="com.baselghanem.driveos.MainActivity"
+   android:supportsPictureInPicture="true"
+   android:resizeableActivity="true"
+   android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"/>
+ </application>
+</manifest>

@@ -21,6 +21,11 @@ final class DriveDashboard {
     private static final int INK=0xff081214, TEAL=0xff68f5e6, WHITE=0xffeff9f8, MUTED=0xffabc3c7;
     private final Activity a;
     private final LinearLayout root;
+    private final FrameLayout shell;
+    private final LinearLayout pipCard;
+    private final TurnArrow pipArrow;
+    private final TextView pipTitle,pipDistance,pipEta;
+    private boolean inPip;
     private final Typeface arabic;
     private final float scale;
     private final Gauge gauge;
@@ -36,6 +41,7 @@ final class DriveDashboard {
     private final TripGate trips=new TripGate();
     private final NavPresentation presentation=new NavPresentation();
     private final TravelPrayer travelPrayer;
+    private final SpokenTurns spokenTurns;
     private final LinearLayout shortcuts;
     private final TextView homeRoute,workRoute,shortcutNote;
     private boolean phoneOnline;
@@ -50,7 +56,7 @@ final class DriveDashboard {
     }
 
     DriveDashboard(Activity a,Runnable setup,Runnable update,Runnable maps,Runnable disconnect,java.util.function.Consumer<String> go){
-        this.a=a;
+        this.a=a;spokenTurns=new SpokenTurns(a);
         int w=a.getResources().getConfiguration().screenWidthDp;
         int h=a.getResources().getConfiguration().screenHeightDp;
         boolean wide=w>=700 && w>h;
@@ -59,6 +65,18 @@ final class DriveDashboard {
         try{font=Typeface.createFromAsset(a.getAssets(),"Almarai-Regular.ttf");}catch(RuntimeException ignored){}
         arabic=font;
         root=column();
+        shell=new FrameLayout(a);
+        shell.addView(root,new FrameLayout.LayoutParams(-1,-1));
+        pipCard=row();pipCard.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);pipCard.setPadding(dp(7),dp(4),dp(10),dp(4));pipCard.setBackgroundColor(0xff081214);pipCard.setVisibility(View.GONE);
+        shell.addView(pipCard,new FrameLayout.LayoutParams(-1,-1));
+        pipArrow=new TurnArrow(a,true);
+        pipCard.addView(pipArrow,new LinearLayout.LayoutParams(0,-1,.43f));
+        LinearLayout pipCopy=column();pipCopy.setGravity(Gravity.CENTER_VERTICAL);
+        pipCard.addView(pipCopy,new LinearLayout.LayoutParams(0,-1,.57f));
+        pipTitle=pipLine("الملاحة",19,WHITE,true);pipCopy.addView(pipTitle,new LinearLayout.LayoutParams(-1,-2));
+        pipDistance=pipLine("",18,TEAL,true);pipCopy.addView(pipDistance,new LinearLayout.LayoutParams(-1,-2));
+        pipEta=pipLine("",12,MUTED,false);pipCopy.addView(pipEta,new LinearLayout.LayoutParams(-1,-2));
+
         root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         root.setPadding(dp(18),dp(12),dp(18),dp(12));
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff132b33,0xff09151c,0xff071014}));
@@ -157,7 +175,13 @@ final class DriveDashboard {
         more.setContentDescription("تعلية الصوت");more.setTextSize(26*scale);
         LinearLayout.LayoutParams volumeA=new LinearLayout.LayoutParams(0,-1,.8f);volumeA.rightMargin=dp(4);quick.addView(less,volumeA);
         LinearLayout.LayoutParams volumeB=new LinearLayout.LayoutParams(0,-1,.8f);volumeB.rightMargin=dp(4);quick.addView(more,volumeB);
-        action(quick,"▦  التطبيقات",this::apps,false);
+        LocalFmRadio fm=new LocalFmRadio(a);
+        TextView radio=button("راديو FM",fm::open,false);
+        radio.setContentDescription("راديو السيارة FM، كبسة مطولة لتغيير التطبيق");
+        radio.setOnLongClickListener(v->{fm.change();return true;});
+        LinearLayout.LayoutParams radioSize=new LinearLayout.LayoutParams(0,-1,1);
+        radioSize.leftMargin=dp(3);radioSize.rightMargin=dp(3);
+        quick.addView(radio,radioSize);
         LinearLayout location=card(0xff14272f,0xff0a161a);
         location.addView(text("باقي للوصول",14,TEAL,true));
         tripTitle=text("ما في رحلة نشطة",20,WHITE,true);tripTitle.setMaxLines(2);location.addView(tripTitle);
@@ -207,11 +231,34 @@ final class DriveDashboard {
         Date now=new Date();clock.setText(clockFmt.format(now));date.setText(dateFmt.format(now));
         root.postDelayed(this,1000-System.currentTimeMillis()%1000);
     }};
-    View view(){return root;}
-    void clearTrip(){trips.clear();presentation.clear();}
-    void close(){travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
+    View view(){return shell;}
+    boolean canEnterNavigationPip(){return trips.active()&&!inPip&&shell.isAttachedToWindow()&&shell.isShown();}
+    boolean inNavigationPip(){return inPip;}
+    void navigationPip(boolean active){
+        inPip=active;
+        if(active)travelPrayer.hide();
+        root.setVisibility(active?View.GONE:View.VISIBLE);
+        pipCard.setVisibility(active?View.VISIBLE:View.GONE);
+    }
+    private TextView pipLine(String value,int size,int color,boolean bold){
+        TextView t=text(value,size,color,bold);
+        t.setPadding(0,0,0,0);t.setIncludeFontPadding(false);t.setMaxLines(1);
+        t.setTextDirection(View.TEXT_DIRECTION_LOCALE);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if(android.os.Build.VERSION.SDK_INT>=26)t.setAutoSizeTextTypeUniformWithConfiguration(9,size,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        return t;
+    }
+    private void updatePip(TurnCue.Direction direction,TurnCue.Stage stage,String exit,String title,String distance,String eta){
+        pipArrow.update(direction,stage,exit);
+        pipArrow.setVisibility(direction==null?View.GONE:View.VISIBLE);
+        pipTitle.setText(title);pipDistance.setText(distance);pipDistance.setTextColor(TurnArrow.accent(stage));
+        pipDistance.setVisibility(distance.isEmpty()?View.GONE:View.VISIBLE);
+        pipEta.setText(eta);pipEta.setVisibility(eta.isEmpty()?View.GONE:View.VISIBLE);
+    }
+    void clearTrip(){trips.clear();presentation.clear();spokenTurns.clear();}
+    void close(){spokenTurns.close();travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
-        trips.lost();phoneOnline=false;requestSlot="";travelPrayer.hide();shortcuts.setVisibility(View.GONE);
+        trips.lost();spokenTurns.suspend();phoneOnline=false;requestSlot="";travelPrayer.hide();shortcuts.setVisibility(View.GONE);
         latest=new JSONObject();state.setText("○  "+status);state.setTextColor(0xffffd298);battery.setText("—%");batteryGlyph.update(-1,false);
         tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");gauge.update(Double.NaN);navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null,trips.panel(false,false,false));
     }
@@ -246,7 +293,7 @@ final class DriveDashboard {
         if(n.isEmpty()&&active)navTitle.setText("بانتظار تحديث الملاحة");
         if(started){
             requestSlot="";
-            travelPrayer.show();
+            if(!inPip)travelPrayer.show();
         }
         if(!active)travelPrayer.hide();
         updateShortcuts(active);
@@ -263,6 +310,7 @@ final class DriveDashboard {
         tripDetail.setText(info.isEmpty()?(active?"المعلومات بتظهر عند توفرها":"ابدأ رحلة على الهاتف"):info);
         if(TurnCue.arrivalOnly(detail))navDetail.setText("");
         else navDetail.setText(detail.isEmpty()?(active?"من خرائط Google":latest.optBoolean("navAccess")?"ابدأ رحلة في خرائط Google على الهاتف":"من Companion، فعل ارشادات الخرائط"):detail);
+        spokenTurns.update(active,latest.optBoolean("voiceEnabled"),detected&&panel==TripGate.Panel.LIVE?cue:null);
         showCue(cue,TurnCue.following(n,detail),panel);
     }
     private void requestShortcut(String slot,java.util.function.Consumer<String> go){
@@ -310,6 +358,7 @@ final class DriveDashboard {
         double speed=latest.optDouble("speedKmh",Double.NaN);
         String speedLine="السرعة  "+(Double.isNaN(speed)||Double.isInfinite(speed)||speed<0?"—":Math.round(speed)+" كم/س");
         if(!liveCue){
+            updatePip(null,TurnCue.Stage.NORMAL,"",idle?"ما في رحلة نشطة":panel==TripGate.Panel.WAITING_PHONE?"انقطع الربط":panel==TripGate.Panel.WAITING_ACCESS?"الوصول للخرائط غير متاح":"بانتظار توجيه الخرائط","","");
             cueArrow.update(null,TurnCue.Stage.NORMAL,"");previousDirection=null;
             cueNext.setVisibility(View.GONE);
             if(idle){presentation.clear();return;}
@@ -337,6 +386,8 @@ final class DriveDashboard {
         cueCaption.setTextColor(stage==TurnCue.Stage.NORMAL?MUTED:accent);
         cueDistance.setTextColor(accent);
         cueArrow.update(direction,stage,circle?cue.exitNumber:"");
+        String pipArrival=TurnCue.trip(latest.optString("navTitle",""),latest.optString("navDetail","")).eta;
+        updatePip(direction,stage,circle?cue.exitNumber:"",forward?"كمل دغري":cue.label(),cue.distance,pipArrival.isEmpty()?"":"الوصول "+pipArrival);
         if(previousDirection!=direction){
             CockpitMotion.enter(cueText,4,0);
             previousDirection=direction;
@@ -366,7 +417,9 @@ final class DriveDashboard {
         static int accent(TurnCue.Stage stage){
             return stage==TurnCue.Stage.NOW?0xffff6874:stage==TurnCue.Stage.NEAR?0xffffb45e:0xff55edbe;
         }
-        TurnArrow(Context c){super(c);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        private final boolean still;
+        TurnArrow(Context c){this(c,false);}
+        TurnArrow(Context c,boolean still){super(c);this.still=still;setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
         void update(TurnCue.Direction d,TurnCue.Stage nextStage,String exitNumber){
             if(!this.exitNumber.equals(exitNumber)){this.exitNumber=exitNumber;invalidate();}
             if(stage!=nextStage){stage=nextStage;invalidate();}
@@ -442,7 +495,7 @@ final class DriveDashboard {
             float z=Math.min(getWidth(),getHeight())*.89f;
             if(z<=0)return;
             c.save();c.translate(getWidth()/2f,getHeight()/2f);c.scale(z,z);
-            boolean moving=CockpitMotion.enabled()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==View.VISIBLE&&isAttachedToWindow();
+            boolean moving=!still&&CockpitMotion.enabled()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==View.VISIBLE&&isAttachedToWindow();
             int color=accent(stage);
             p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShader(aura);
             c.drawOval(-.69f,-.47f,.69f,.50f,p);p.setShader(null);
@@ -528,11 +581,36 @@ final class DriveDashboard {
             else Toast.makeText(a,"مثبت على الهاتف؛ التشغيل عن بعد غير متاح حاليا",Toast.LENGTH_SHORT).show();
         }).setNegativeButton("اغلاق",null));
     }
+    private long lastVolumeNotice=-5000;
+    private void volumeNotice(String message){
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(now-lastVolumeNotice<3000)return;
+        lastVolumeNotice=now;
+        Toast.makeText(a,message,Toast.LENGTH_SHORT).show();
+    }
     private void volume(int direction){
         AudioManager am=(AudioManager)a.getSystemService(Context.AUDIO_SERVICE);
         if(am==null)return;
-        try{am.adjustStreamVolume(AudioManager.STREAM_MUSIC,direction,0);}
-        catch(RuntimeException ex){Toast.makeText(a,"تعذر تعديل صوت الوسائط",Toast.LENGTH_SHORT).show();}
+        final int stream=AudioManager.STREAM_MUSIC;
+        try{
+            if(am.isVolumeFixed()){
+                volumeNotice("الشاشة بتتحكم بالصوت من كبساتها الجانبية");
+                return;
+            }
+            final int before=am.getStreamVolume(stream);
+            final int min=android.os.Build.VERSION.SDK_INT>=28?am.getStreamMinVolume(stream):0;
+            final int max=am.getStreamMaxVolume(stream);
+            am.adjustStreamVolume(stream,direction,AudioManager.FLAG_SHOW_UI);
+            if((direction==AudioManager.ADJUST_RAISE&&before<max)||(direction==AudioManager.ADJUST_LOWER&&before>min)){
+                root.postDelayed(()->{
+                    if(!root.isAttachedToWindow())return;
+                    try{
+                        if(am.getStreamVolume(stream)==before)
+                            volumeNotice("صوت اندرويد ما تغير. جرب كبسات الشاشة الجانبية");
+                    }catch(RuntimeException ignored){}
+                },350);
+            }
+        }catch(RuntimeException ex){volumeNotice("تعذر تعديل صوت الوسائط");}
     }
 
     private static final class BatteryGlyph extends View{

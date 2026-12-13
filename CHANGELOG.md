@@ -1,3 +1,10 @@
+## 0.5.6-test - Personal navigation voice, cockpit audio, PiP and FM
+
+- Record optional navigation prompts on the phone and transfer them only to the paired car. Recordings are kept on-device; an installed offline Arabic voice can cover missing clips.
+- Request Android media volume changes and show the system volume indicator; retain the side controls when head-unit firmware does not expose its volume through Android.
+- Keep live guidance in Android's compact picture-in-picture window from Home during a trip, if the head unit supports it.
+- Launch the chosen native FM receiver from the cockpit; presets and tuning remain in the radio app.
+
 ## 0.5.5-test - Saved pairing recovery
 
 - Keep the existing pairing credentials across IP changes and retry automatically. Recover the car address via authenticated local discovery, then enforce the existing TLS fingerprint before sending any data.

@@ -156,10 +156,21 @@ public final class CompanionSync extends Service {
                 DataInputStream in=new DataInputStream(s.getInputStream());
                 out.write(("PING:"+p[2]).getBytes("UTF-8"));out.flush();
                 if(!"OK".equals(in.readUTF()))throw new IOException("Not authenticated");
+                VoiceGuide voices=new VoiceGuide(this);
+                TurnCue.Direction requestedVoice=null;
                 while(alive&&now.equals(code)){
-                  out.writeUTF(snapshot().toString());out.flush();String ack=in.readUTF();
+                  JSONObject frame=snapshot();
+                  voices.addSnapshot(frame,requestedVoice);
+                  if(frame.has("voiceClip")&&frame.toString().length()>21840){
+                    // The UTF frame is capped at 65,535 modified-UTF bytes. The clip itself is ASCII.
+                    String clip=frame.optString("voiceClip");
+                    int worst=clip.length()+3*(frame.toString().length()-clip.length());
+                    if(worst>65000)frame.remove("phoneApps");
+                  }
+                  out.writeUTF(frame.toString());out.flush();String ack=in.readUTF();
+                  requestedVoice=VoiceGuide.requested(ack);
                   boolean destination="NAV_HOME".equals(ack)||"NAV_WORK".equals(ack);
-                  if(!"DONE".equals(ack)&&!"MAPS".equals(ack)&&!destination)throw new IOException("No acknowledgement");
+                  if(!"DONE".equals(ack)&&!"MAPS".equals(ack)&&!destination&&requestedVoice==null)throw new IOException("No acknowledgement");
                   if(!activeAddress.equals(saved)){
                     synchronized(PAIR_LOCK){
                       if(!alive||ownGeneration!=generation||!now.equals(code))break;

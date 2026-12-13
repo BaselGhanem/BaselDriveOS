@@ -180,6 +180,7 @@ public class MainActivity extends Activity {
             pairEpoch++;
             carPrefs().edit().remove("token").commit();
             new android.util.AtomicFile(new File(getNoBackupFilesDir(),"drive-identity")).delete();
+            new VoiceGuide(this).clear();
         }
     }
     private void startServer(){
@@ -262,6 +263,7 @@ public class MainActivity extends Activity {
             byte[] expected=("PING:"+token).getBytes("UTF-8"), actual=new byte[expected.length];in.readFully(actual);
             if(!MessageDigest.isEqual(expected,actual))throw new SecurityException("Invalid pairing");
             out.writeUTF("OK");out.flush();
+            VoiceGuide voices=new VoiceGuide(this);
             while(!closed&&epoch==pairEpoch&&!s.isClosed()){
               JSONObject data=new JSONObject(in.readUTF());if(!"PONG".equals(data.optString("type")))throw new IOException("Invalid response");
               if(!paired){
@@ -271,13 +273,19 @@ public class MainActivity extends Activity {
                   paired=true;
                 }
               }
+              String voiceReply;
+              synchronized(pairingLock){
+                if(closed||epoch!=pairEpoch)break;
+                voiceReply=voices.acceptSnapshot(data);
+              }
+              data.remove("voiceClip");data.remove("voiceSlot");
               receive(data);show("✓ تم الاتصال المشفر");
               runOnUiThread(()->{qr.setImageDrawable(null);qr.setVisibility(View.GONE);});
               String cmd=navPrompt.getAndSet(null);
               boolean eligible=cmd!=null&&data.optBoolean("destProtocol")&&data.optBoolean("navAccess")&&
                   !data.optBoolean("navActive")&&android.os.SystemClock.elapsedRealtime()<=navPromptUntil&&
                   data.optBoolean("NAV_HOME".equals(cmd)?"hasHome":"hasWork");
-              out.writeUTF(eligible?cmd:"DONE");out.flush();
+              out.writeUTF(eligible?cmd:voiceReply);out.flush();
             }
           }catch(java.net.SocketTimeoutException e){if(!paired)break;}catch(Exception e){if(!paired&&android.os.SystemClock.elapsedRealtime()>=expire)break;}
           finally{connection=null;disconnected();}
@@ -325,7 +333,26 @@ public class MainActivity extends Activity {
         if(request==21)resumePhone();
         if(request==22){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)startScanner();else show("يلزم السماح بالكاميرا لمسح رمز السيارة");}
     }
+    @Override protected void onUserLeaveHint(){
+        super.onUserLeaveHint();
+        if(!BuildConfig.IS_CAR || android.os.Build.VERSION.SDK_INT<26 || dashboard==null || !dashboard.canEnterNavigationPip() || !getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))return;
+        if(setupView.getParent()!=null)return;
+        enterNavigationPip();
+    }
+    @android.annotation.TargetApi(26)
+    private void enterNavigationPip(){
+        if(isInPictureInPictureMode()||isFinishing())return;
+        try{enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16,9)).build());}
+        catch(RuntimeException unsupported){ /* OEM firmware or Android settings declined PiP. */ }
+    }
+    @Override public void onPictureInPictureModeChanged(boolean inPip,android.content.res.Configuration config){
+        super.onPictureInPictureModeChanged(inPip,config);
+        if(!BuildConfig.IS_CAR||dashboard==null)return;
+        dashboard.navigationPip(inPip);
+        if(!inPip)applyCarImmersive();
+    }
     private void applyCarImmersive(){
+        if(dashboard!=null&&dashboard.inNavigationPip())return;
         if(!BuildConfig.IS_CAR)return;
         if(android.os.Build.VERSION.SDK_INT>=30&&applyModernImmersive())return;
         getWindow().getDecorView().setSystemUiVisibility(

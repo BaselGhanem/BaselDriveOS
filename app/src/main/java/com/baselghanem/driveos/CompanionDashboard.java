@@ -113,6 +113,11 @@ final class CompanionDashboard {
         shortcuts.setBackground(new RippleDrawable(ColorStateList.valueOf(0x334de8d6),outline(0xff133337,0xff327a7b,14),null));
         LinearLayout.LayoutParams destParams=new LinearLayout.LayoutParams(-1,dp(48));destParams.topMargin=dp(11);
         body.addView(shortcuts,destParams);shortcuts.setOnClickListener(v->destinations.run());
+        TextView voice=text("الملاحة بصوتي  ‹",16,WHITE,true);
+        voice.setGravity(Gravity.CENTER);
+        voice.setBackground(new RippleDrawable(ColorStateList.valueOf(0x334de8d6),outline(0xff133337,0xff327a7b,14),null));
+        LinearLayout.LayoutParams voiceParams=new LinearLayout.LayoutParams(-1,dp(48));voiceParams.topMargin=dp(8);
+        body.addView(voice,voiceParams);voice.setOnClickListener(v->VoiceStudioActivity.open(a));
 
         LinearLayout metrics=row();
         append(body,metrics,11);
