@@ -179,8 +179,8 @@ final class TurnCue {
         if(exit.find())exitNumber=exit.group(1)!=null?exit.group(1):exit.group(2);
         if(match(s,"(?:at the roundabout|enter the roundabout|roundabout|عند الدوار|ادخل الدوار|الدوار)")||
            match(s,"take the (?:[0-9]+(?:st|nd|rd|th)|first|second|third|fourth) exit at the roundabout"))direction=Direction.ROUNDABOUT;
-        else if (match(s,"(?:take (?:the )?left (?:exit|ramp)|exit left|خد المخرج (?:عاليسار|الايسر)|اسلك المخرج (?:الايسر|الي اليسار))"))direction=Direction.EXIT_LEFT;
-        else if (match(s,"(?:take (?:the )?right (?:exit|ramp)|exit right|خد المخرج (?:عاليمين|الايمن)|اسلك المخرج (?:الايمن|الي اليمين))"))direction=Direction.EXIT_RIGHT;
+        else if (match(s,"(?:(?:take|use) (?:the )?left(?:[- ]hand)? (?:exit|ramp|slip road)|(?:take|use) (?:the )?(?:exit(?: [0-9]{1,3})?|ramp|slip road) on (?:the )?left|exit left|خد المخرج (?:عاليسار|الايسر)|اسلك المخرج (?:الايسر|الي اليسار))"))direction=Direction.EXIT_LEFT;
+        else if (match(s,"(?:(?:take|use) (?:the )?right(?:[- ]hand)? (?:exit|ramp|slip road)|(?:take|use) (?:the )?(?:exit(?: [0-9]{1,3})?|ramp|slip road) on (?:the )?right|exit right|خد المخرج (?:عاليمين|الايمن)|اسلك المخرج (?:الايمن|الي اليمين))"))direction=Direction.EXIT_RIGHT;
         else if (match(s,"(?:take (?:the )?exit|take the [0-9]+(?:st|nd|rd|th) exit|اسلك المخرج|خد المخرج)"))direction=Direction.EXIT;
         else if (match(s,"(?:merge left|ادمج (?:مع السير )?(?:عاليسار|الي اليسار))"))direction=Direction.MERGE_LEFT;
         else if (match(s,"(?:merge right|ادمج (?:مع السير )?(?:عاليمين|الي اليمين))"))direction=Direction.MERGE_RIGHT;

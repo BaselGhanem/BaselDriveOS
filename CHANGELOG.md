@@ -1,3 +1,8 @@
+## 0.5.7-test - Recognize explicit slip-road exits
+
+- Recognize Google Maps directions such as “Take the slip road on the right,” without guessing a side from a road name or other text.
+- Continue straight while the exit is distant and preview the actual exit as before. Only the car APK needs updating for this issue.
+
 ## 0.5.6-test - Personal navigation voice, cockpit audio, PiP and FM
 
 - Record optional navigation prompts on the phone and transfer them only to the paired car. Recordings are kept on-device; an installed offline Arabic voice can cover missing clips.

@@ -9,6 +9,13 @@ public final class NavPresentationTest {
     public static void main(String[] args){
         String turn="Turn right onto Airport Road";
         NavPresentation p=new NavPresentation();
+        TurnCue slip=read("2.1 km · Take the slip road on the right to Al-Shahid St.","Arrive at 5:01 pm");
+        TripGate gate=new TripGate();
+        gate.observe(true,0);
+        check(gate.panel(true,true,slip!=null)==TripGate.Panel.LIVE,"Screenshot: guidance stays live");
+        check(NavPresentation.continueFirst(slip)&&slip.direction==TurnCue.Direction.EXIT_RIGHT,"Screenshot: straight first, right exit ahead");
+        check(!NavPresentation.continueFirst(read("300 m","Take the slip road on the right to Al-Shahid St.")),"Nearer exit: show right arrow");
+
         TurnCue far=read("1 km",turn);
         check(NavPresentation.continueFirst(far)&&far.direction==TurnCue.Direction.RIGHT,"1 km: continue now, right retained as upcoming");
         check(!NavPresentation.continueFirst(read("300 m",turn)),"300 m: show the turn");

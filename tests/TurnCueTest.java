@@ -15,6 +15,19 @@ public final class TurnCueTest {
         if((cue==null?null:cue.direction)!=expected)throw new AssertionError(title+" / "+detail+" next "+expected);
     }
     public static void main(String[] args){
+        String farExit="2.1 km · Take the slip road on the right to Al-Shahid St.";
+        ok(farExit,"",TurnCue.Direction.EXIT_RIGHT,"2.1 km");
+        ok(farExit,"Arrive at 5:01 pm",TurnCue.Direction.EXIT_RIGHT,"2.1 km");
+        ok("120 m","Take the slip road on the left to Main St.",TurnCue.Direction.EXIT_LEFT,"120 m");
+        ok("25 m","Use the right-hand slip road",TurnCue.Direction.EXIT_RIGHT,"25 m");
+        ok("600 m","Take exit 12 on the left",TurnCue.Direction.EXIT_LEFT,"600 m");
+        ok("Take the ramp on the right","",TurnCue.Direction.EXIT_RIGHT,"");
+        stage("120 m","Take the slip road on the right",TurnCue.Stage.NEAR);
+        stage("25 m","Take the slip road on the right",TurnCue.Stage.NOW);
+        no("2.1 km","Slip road on the right is closed");
+        no("2.1 km","Your destination is on the right");
+        no("Take the slip road on the right","Take the slip road on the left");
+
         ok("300 m","Turn right onto Airport Road",TurnCue.Direction.RIGHT,"300 m");
         ok("بعد ٣٥٠ م، انعطف إلى اليسار","",TurnCue.Direction.LEFT,"350 م");
         ok("Turn left in 1.2 km","",TurnCue.Direction.LEFT,"1.2 km");
