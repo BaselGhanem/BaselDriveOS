@@ -51,18 +51,28 @@ final class ArrivalCountdown {
     String detail(long now){
         if(!active)return "ابدأ رحلة على الهاتف";
         String arrival=eta.isEmpty()?"":"الوصول المتوقع "+eta;
-        String note=seconds(now)==0?"بانتظار تحديث الخرائط":seconds(now)>0?"وقت تقديري":"بانتظار وقت الوصول";
+        String note=estimateNote(now);
         if(arrival.isEmpty())return note;
         String delta=deltaDetail();
         return arrival+" · "+note+(delta.isEmpty()?"":"\n"+delta);
     }
     String initialEstimate(){return firstEta;}
     String currentEstimate(){return eta;}
-    String deltaDetail(){
-        if(firstEtaMinute<0||currentEtaMinute<0)return "";
+    String estimateNote(long now){
+        if(!active)return "ابدأ رحلة على الهاتف";
+        int left=seconds(now);
+        return left==0?"بانتظار تحديث الخرائط":left>0?"وقت تقديري":"بانتظار وقت الوصول";
+    }
+    int estimateDifference(){
+        if(firstEtaMinute<0||currentEtaMinute<0)return Integer.MIN_VALUE;
         int difference=currentEtaMinute-firstEtaMinute;
         if(difference>720)difference-=1440;
         if(difference<-720)difference+=1440;
+        return difference;
+    }
+    String deltaDetail(){
+        int difference=estimateDifference();
+        if(difference==Integer.MIN_VALUE)return "";
         return "اول تقدير "+firstEta+" · "+(difference==0?"بلا فرق":
             (difference>0?"تأخير ":"ابكر بـ")+Math.abs(difference)+" د");
     }

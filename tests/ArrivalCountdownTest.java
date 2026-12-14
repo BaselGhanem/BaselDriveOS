@@ -19,10 +19,10 @@ public final class ArrivalCountdownTest {
         a.sync(true,new TurnCue.Trip("5:15 pm","9 min"),17,6,0,700000);eq(a,700000,"09:00");
         a.sync(true,new TurnCue.Trip("5:30 pm","9 min"),17,6,10,710000);eq(a,710000,"23:50");
         a.sync(true,new TurnCue.Trip("5:30 pm","9 min"),17,7,0,760000);eq(a,760000,"23:00");
-        if(!a.deltaDetail().contains("تأخير 15 د"))throw new AssertionError("5:15 to 5:30");
+        if(a.estimateDifference()!=15||!a.deltaDetail().contains("تأخير 15 د"))throw new AssertionError("5:15 to 5:30");
         a.pause();
         a.sync(true,new TurnCue.Trip("5:12 pm","5 min"),17,7,0,760000);
-        if(!a.deltaDetail().contains("ابكر بـ3 د"))throw new AssertionError("keep original after reconnect");
+        if(a.estimateDifference()!=-3||!a.deltaDetail().contains("ابكر بـ3 د"))throw new AssertionError("keep original after reconnect");
         a.sync(false,new TurnCue.Trip("",""),17,7,0,760000);
         a.sync(true,new TurnCue.Trip("5:25 pm","18 min"),17,7,0,760000);
         if(!a.deltaDetail().contains("بلا فرق"))throw new AssertionError("new trip has new baseline");

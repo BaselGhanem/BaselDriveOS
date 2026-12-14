@@ -25,6 +25,23 @@ public final class NavPresentationTest {
         check(NavPresentation.continueFirst(slip)&&slip.direction==TurnCue.Direction.EXIT_RIGHT,"Screenshot: straight first, right exit ahead");
         check(!NavPresentation.continueFirst(read("300 m","Take the slip road on the right to Al-Shahid St.")),"Nearer exit: show right arrow");
 
+        String leftText="650 m • Keep left to stay on Q. Nour St.";
+        TurnCue stayLeft=read(leftText,"Arrive at 6:56 pm");
+        check(stayLeft.direction==TurnCue.Direction.KEEP_LEFT&&stayLeft.direction.horizontalSide()==-1&&stayLeft.metres()==650,
+            "Screenshot: parse the current keep-left cue with its distance");
+        check(!NavPresentation.continueFirst(stayLeft)&&TurnCue.following(leftText,"Arrive at 6:56 pm")==null,
+            "Screenshot: left lane stays current, not a fake straight then left sequence");
+        String rightText="1.2 km · Keep right to continue on Airport Road, then turn left";
+        TurnCue stayRight=read(rightText,"");
+        TurnCue thenLeft=TurnCue.following(rightText,"");
+        check(stayRight.direction==TurnCue.Direction.KEEP_RIGHT&&!NavPresentation.continueFirst(stayRight)&&
+            thenLeft!=null&&thenLeft.direction==TurnCue.Direction.LEFT,"Right lane is current; genuine next turn retained");
+        check(!NavPresentation.continueFirst(read("650 m","خليك على اليسار")),"Arabic keep-left stays current");
+        TurnCue straight=read("650 m","Continue straight on Airport Road, then keep left");
+        TurnCue thenKeepLeft=TurnCue.following("650 m","Continue straight on Airport Road, then keep left");
+        check(straight.direction==TurnCue.Direction.STRAIGHT&&thenKeepLeft!=null&&
+            thenKeepLeft.direction==TurnCue.Direction.KEEP_LEFT,"Genuine straight remains current with separate next keep-left");
+
         TurnCue far=read("1 km",turn);
         check(NavPresentation.continueFirst(far)&&far.direction==TurnCue.Direction.RIGHT,"1 km: continue now, right retained as upcoming");
         check(!NavPresentation.continueFirst(read("300 m",turn)),"300 m: show the turn");

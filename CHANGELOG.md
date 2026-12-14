@@ -1,3 +1,8 @@
+## 0.5.13-test - Car
+- Keep-left/right remains the primary lane maneuver even at a distance.
+- Larger navigation card and separate countdown, current ETA, original ETA and difference fields.
+- Quiet local day/night prompts change every 15 minutes. Removed duplicate navigation shortcut.
+
 ## 0.5.12-test — Larger Sakinah text
 - Increase car header ayah text from 17 to 26 sp, keeping the existing header height and recitation timing. Font metrics fit Uthmani diacritics without extending the navigation header. Companion unchanged.
 

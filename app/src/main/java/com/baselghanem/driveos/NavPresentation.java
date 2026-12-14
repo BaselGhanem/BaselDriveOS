@@ -12,6 +12,9 @@ final class NavPresentation {
     private long confirmedAt=-1;
 
     static boolean continueFirst(TurnCue route){
+        // A keep cue identifies the lane/fork to follow, not an upcoming turn
+        // after a long straight leg. Keep its direction visible from the start.
+        if(route.direction==TurnCue.Direction.KEEP_LEFT||route.direction==TurnCue.Direction.KEEP_RIGHT)return false;
         double metres=route.metres();
         return route.stage()==TurnCue.Stage.NORMAL&&route.direction!=TurnCue.Direction.STRAIGHT&&
             !Double.isInfinite(metres)&&metres>TURN_PREVIEW_METRES;

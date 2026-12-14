@@ -45,6 +45,8 @@ final class DriveDashboard {
     private final CompactSpeedometer cueSpeedometer;
     private TurnCue.Direction previousDirection;
     private TextView clock,date,battery,state,tripTitle,tripDetail,weatherTitle,weatherDetail,prayerTitle,prayerDetail,navTitle,navDetail;
+    private final TextView expectedEta,initialEta,etaChange,encouragement,encouragementLabel;
+    private long encouragementSlot=Long.MIN_VALUE;
     private BatteryGlyph batteryGlyph;
     private WeatherGlyph weatherGlyph;
     private DriveLiveContext live;
@@ -136,7 +138,7 @@ final class DriveDashboard {
         railAction(rail,wide,"⚙","الاعدادات",false,()->settings(setup,update,disconnect));
 
         LinearLayout scenic=column();
-        LinearLayout.LayoutParams scene=wide?new LinearLayout.LayoutParams(0,-1,1.1f):new LinearLayout.LayoutParams(-1,dp(292));
+        LinearLayout.LayoutParams scene=wide?new LinearLayout.LayoutParams(0,-1,1.23f):new LinearLayout.LayoutParams(-1,dp(332));
         if(wide)scene.leftMargin=dp(12);else scene.topMargin=dp(12);body.addView(scenic,scene);
         FrameLayout visual=new FrameLayout(a);
         gauge=new Gauge(a);
@@ -159,7 +161,6 @@ final class DriveDashboard {
         cueNext.setEllipsize(android.text.TextUtils.TruncateAt.END);cueNext.setVisibility(View.GONE);cueStack.addView(cueNext);
         visual.addView(cuePanel,new FrameLayout.LayoutParams(-1,-1));cuePanel.setVisibility(View.GONE);
         scenic.addView(visual,new LinearLayout.LayoutParams(-1,0,1));
-        cardAction(scenic,"⌖   الملاحة المباشرة",this::navigation,dp(60),true);
 
         LinearLayout center=column();
         LinearLayout.LayoutParams cp=wide?new LinearLayout.LayoutParams(0,-1,1.35f):new LinearLayout.LayoutParams(-1,-2);
@@ -178,14 +179,23 @@ final class DriveDashboard {
         shortcuts.addView(places,new LinearLayout.LayoutParams(-1,-2));
         shortcutNote=text("",12,MUTED,false);shortcutNote.setMaxLines(2);shortcuts.addView(shortcutNote);
         hero.addView(shortcuts,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout encouragementCard=column();
+        encouragementCard.setPadding(dp(8),dp(4),dp(8),dp(4));
+        encouragementCard.setBackground(panel(10,0xff132b30,0xff0b161e,0xff294247));
+        LinearLayout.LayoutParams encouragementSpace=new LinearLayout.LayoutParams(-1,-2);encouragementSpace.topMargin=dp(6);
+        hero.addView(encouragementCard,encouragementSpace);
+        encouragementLabel=text("",12,TEAL,true);encouragementLabel.setIncludeFontPadding(false);encouragementCard.addView(encouragementLabel);
+        encouragement=text("",16,WHITE,true);encouragement.setIncludeFontPadding(false);
+        encouragement.setMaxLines(2);encouragement.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        encouragementCard.addView(encouragement);
         travelPrayer=new TravelPrayer(a,scale);
         FrameLayout motionHero=new FrameLayout(a);
         FrameLayout.LayoutParams heroBox=new FrameLayout.LayoutParams(-1,wide?-1:-2);
         motionHero.addView(hero,heroBox);
         motionHero.addView(travelPrayer.view(),new FrameLayout.LayoutParams(-1,-1));
-        center.addView(motionHero,wide?new LinearLayout.LayoutParams(-1,0,1.1f):new LinearLayout.LayoutParams(-1,-2));
+        center.addView(motionHero,wide?new LinearLayout.LayoutParams(-1,0,1.06f):new LinearLayout.LayoutParams(-1,-2));
 
-        LinearLayout quick=row();LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-1,dp(67));qp.topMargin=dp(10);
+        LinearLayout quick=row();LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-1,dp(55));qp.topMargin=dp(8);
         center.addView(quick,qp);
         TextView less=button("−",()->volume(AudioManager.ADJUST_LOWER),false);
         less.setContentDescription("توطية الصوت");less.setTextSize(26*scale);
@@ -200,13 +210,26 @@ final class DriveDashboard {
         LinearLayout.LayoutParams radioSize=new LinearLayout.LayoutParams(0,-1,1);
         radioSize.leftMargin=dp(3);radioSize.rightMargin=dp(3);
         quick.addView(radio,radioSize);
-        LinearLayout location=card(0xff14272f,0xff0a161a);
-        location.addView(text("باقي للوصول",14,TEAL,true));
-        tripTitle=text("ما في رحلة نشطة",20,WHITE,true);tripTitle.setMaxLines(1);
-        tripTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);location.addView(tripTitle);
-        tripDetail=text("المعلومات بتظهر حسب اللي بترسله خرائط Google",13,MUTED,false);tripDetail.setMaxLines(2);location.addView(tripDetail);
-        LinearLayout.LayoutParams loc=wide?new LinearLayout.LayoutParams(-1,0,.95f):new LinearLayout.LayoutParams(-1,-2);
-        loc.topMargin=dp(10); center.addView(location,loc);
+        LinearLayout location=card(0xff1b343a,0xff0a1922);
+        location.setPadding(dp(10),dp(6),dp(10),dp(6));
+        LinearLayout countdownRow=row();countdownRow.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        TextView arrivalLabel=arrivalLine("باقي للوصول",16,TEAL,true);
+        countdownRow.addView(arrivalLabel,new LinearLayout.LayoutParams(0,-2,1));
+        tripTitle=arrivalLine("ما في رحلة نشطة",20,WHITE,true);
+        tripTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        tripTitle.setGravity(Gravity.CENTER);countdownRow.addView(tripTitle,new LinearLayout.LayoutParams(0,-2,1.45f));
+        location.addView(countdownRow,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout arrivalStats=row();arrivalStats.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        LinearLayout.LayoutParams statsSpace=new LinearLayout.LayoutParams(-1,-2);statsSpace.topMargin=dp(3);
+        location.addView(arrivalStats,statsSpace);
+        expectedEta=arrivalStat(arrivalStats,"الوصول المتوقع");
+        initialEta=arrivalStat(arrivalStats,"اول تقدير");
+        etaChange=arrivalStat(arrivalStats,"فرق الوقت");
+        tripDetail=arrivalLine("ابدأ رحلة على الهاتف",13,MUTED,false);
+        LinearLayout.LayoutParams noteSpace=new LinearLayout.LayoutParams(-1,-2);noteSpace.topMargin=dp(3);
+        location.addView(tripDetail,noteSpace);
+        LinearLayout.LayoutParams loc=wide?new LinearLayout.LayoutParams(-1,0,1.12f):new LinearLayout.LayoutParams(-1,-2);
+        loc.topMargin=dp(8);center.addView(location,loc);
 
         LinearLayout right=column();
         LinearLayout.LayoutParams rp=wide?new LinearLayout.LayoutParams(0,-1,.94f):new LinearLayout.LayoutParams(-1,-2);
@@ -249,6 +272,8 @@ final class DriveDashboard {
         if(a.isFinishing())return;
         Date now=new Date();clock.setText(clockFmt.format(now));date.setText(dateFmt.format(now));
         renderSpeed();
+        java.util.Calendar cal=java.util.Calendar.getInstance();cal.setTime(now);
+        updateEncouragement(cal.get(java.util.Calendar.DAY_OF_YEAR),cal.get(java.util.Calendar.HOUR_OF_DAY),cal.get(java.util.Calendar.MINUTE));
         if(phoneOnline)renderArrival();
         root.postDelayed(this,1000-System.currentTimeMillis()%1000);
     }};
@@ -282,7 +307,7 @@ final class DriveDashboard {
     void offline(String status){
         trips.lost();spokenTurns.suspend();phoneOnline=false;requestSlot="";travelPrayer.hide();shortcuts.setVisibility(View.GONE);
         latest=new JSONObject();state.setText("○  "+status);state.setTextColor(0xffffd298);battery.setText("—%");batteryGlyph.update(-1,false);
-        arrivalCountdown.pause();largeCountdown=false;tripTitle.setTextSize(20*scale);tripTitle.setTextDirection(View.TEXT_DIRECTION_LOCALE);tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");speedHold.missing();renderSpeed();navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null,trips.panel(false,false,false));
+        arrivalCountdown.pause();largeCountdown=false;tripTitle.setTextSize(20*scale);tripTitle.setTextDirection(View.TEXT_DIRECTION_LOCALE);tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");clearArrivalStats();speedHold.missing();renderSpeed();navTitle.setText("بانتظار الهاتف");navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null,trips.panel(false,false,false));
     }
     void data(JSONObject d){
         latest=d;phoneOnline=true; state.setText("●  مزامنة مباشرة");state.setTextColor(TEAL);
@@ -313,15 +338,51 @@ final class DriveDashboard {
         arrivalStore.edit().putString("first_eta",first).putString("latest_eta",current)
             .putLong("updated_at",wallTime).apply();
     }
+    private void updateEncouragement(int day,int hour,int minute){
+        long slot=day*96L+hour*4L+minute/15;
+        if(slot==encouragementSlot)return;
+        encouragementSlot=slot;
+        encouragementLabel.setText(DriveEncouragement.isNight(hour)?"كلمة لباسل • ليلا":"كلمة لباسل • نهارا");
+        encouragement.setText(DriveEncouragement.message(day,hour,minute));
+    }
+
+    private TextView arrivalLine(String value,int size,int color,boolean bold){
+        TextView t=text(value,size,color,bold);t.setMaxLines(1);t.setIncludeFontPadding(false);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);return t;
+    }
+    private TextView arrivalStat(LinearLayout row,String label){
+        LinearLayout cell=column();
+        cell.setPadding(dp(4),dp(4),dp(4),dp(4));
+        cell.setBackground(panel(8,0xff142e34,0xff102229,0xff365358));
+        TextView name=arrivalLine(label,12,0xffd0e8e8,true);name.setGravity(Gravity.CENTER);
+        TextView value=arrivalLine("—",17,WHITE,true);value.setGravity(Gravity.CENTER);
+        if(android.os.Build.VERSION.SDK_INT>=26)value.setAutoSizeTextTypeUniformWithConfiguration(
+            Math.max(10,Math.round(12*scale)),Math.max(11,Math.round(17*scale)),1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        cell.addView(name,new LinearLayout.LayoutParams(-1,-2));cell.addView(value,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),0,dp(2),0);
+        row.addView(cell,lp);return value;
+    }
+    private void clearArrivalStats(){
+        arrivalValue(expectedEta,"");arrivalValue(initialEta,"");arrivalValue(etaChange,"");
+        etaChange.setTextColor(WHITE);
+    }
+    private static void arrivalValue(TextView view,String value){
+        String display=value.isEmpty()?"—":value;
+        if(!display.contentEquals(view.getText()))view.setText(display);
+    }
     private void renderArrival(){
         long now=android.os.SystemClock.elapsedRealtime();
         boolean large=arrivalCountdown.seconds(now)>=0;
         if(large!=largeCountdown){
             largeCountdown=large;
-            tripTitle.setTextSize((large?34:20)*scale);
+            tripTitle.setTextSize((large?39:16)*scale);
             tripTitle.setTextDirection(large?View.TEXT_DIRECTION_LTR:View.TEXT_DIRECTION_LOCALE);
         }
-        String title=arrivalCountdown.primary(now),detail=arrivalCountdown.detail(now);
+        String title=arrivalCountdown.primary(now),detail=arrivalCountdown.estimateNote(now);
+        arrivalValue(expectedEta,arrivalCountdown.currentEstimate());arrivalValue(initialEta,arrivalCountdown.initialEstimate());
+        int delta=arrivalCountdown.estimateDifference();
+        arrivalValue(etaChange,delta==Integer.MIN_VALUE?"":delta==0?"بلا فرق":(delta>0?"تأخير ":"ابكر ")+Math.abs(delta)+" د");
+        etaChange.setTextColor(delta==Integer.MIN_VALUE||delta==0?WHITE:delta>0?0xffffcf99:TEAL);
         if(!title.contentEquals(tripTitle.getText()))tripTitle.setText(title);
         if(!detail.contentEquals(tripDetail.getText()))tripDetail.setText(detail);
     }
