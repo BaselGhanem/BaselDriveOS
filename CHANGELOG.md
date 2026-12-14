@@ -1,3 +1,6 @@
+## 0.5.12-test — Larger Sakinah text
+- Increase car header ayah text from 17 to 26 sp, keeping the existing header height and recitation timing. Font metrics fit Uthmani diacritics without extending the navigation header. Companion unchanged.
+
 ## 0.5.11-test — Animated Sakinah header
 - Car only. Long verses move through a clipped right-to-left header viewport using the same Qatami verse timings and audio position as Sakinah, not guessed word timings. Short verses that fit stay centered.
 - Pause, buffering, track switches and seeking clear stale text. There are no changes to pairing, navigation or Companion.
