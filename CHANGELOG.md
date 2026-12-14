@@ -1,3 +1,6 @@
+## 0.5.15-test - Car
+- Lumen Path V2: steady navigation glyphs with luminous cores, clearer curve/turn silhouettes, and restrained branches for keep/exit cues.
+
 ## 0.5.14-test - Car
 - New launcher artwork with adaptive and legacy resources.
 - Apps lists only working, registered integrations; no raw phone app inventory.

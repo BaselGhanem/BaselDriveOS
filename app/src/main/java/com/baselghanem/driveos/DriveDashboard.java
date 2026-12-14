@@ -30,6 +30,7 @@ final class DriveDashboard {
     private final TurnArrow pipArrow;
     private final TextView pipTitle,pipDistance,pipEta;
     private boolean inPip;
+    private int shownUTurnSide;
     private final Typeface arabic;
     private final float scale;
     private final Gauge gauge;
@@ -305,7 +306,7 @@ final class DriveDashboard {
         return t;
     }
     private void updatePip(TurnCue.Direction direction,TurnCue.Stage stage,String exit,String title,String distance,String eta){
-        pipArrow.update(direction,stage,exit);
+        pipArrow.update(direction,stage,exit,shownUTurnSide);
         pipArrow.setVisibility(direction==null?View.GONE:View.VISIBLE);
         pipTitle.setText(title);pipDistance.setText(distance);pipDistance.setTextColor(TurnArrow.accent(stage));
         pipDistance.setVisibility(distance.isEmpty()?View.GONE:View.VISIBLE);
@@ -493,7 +494,8 @@ final class DriveDashboard {
         boolean circle=direction==TurnCue.Direction.ROUNDABOUT;
         int accent=TurnArrow.accent(stage);
         cueDistance.setTextColor(accent);
-        cueArrow.update(direction,stage,circle?cue.exitNumber:"");
+        shownUTurnSide=direction==TurnCue.Direction.UTURN?cue.uTurnSide():0;
+        cueArrow.update(direction,stage,circle?cue.exitNumber:"",shownUTurnSide);
         String pipArrival=TurnCue.trip(latest.optString("navTitle",""),latest.optString("navDetail","")).eta;
         updatePip(direction,stage,circle?cue.exitNumber:"",forward?"كمل دغري":cue.label(),cue.distance,pipArrival.isEmpty()?"":"الوصول "+pipArrival);
         if(previousDirection!=direction){
@@ -507,160 +509,109 @@ final class DriveDashboard {
         if(forward)cueNext.setText("الجاي: "+cue.label());
         else if(following!=null)cueNext.setText("بعدها: "+following.label());
     }
+    /** Lumen Path: a steady, layered maneuver glyph. It never predicts lane geometry. */
     private static final class TurnArrow extends View{
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path route=new Path(), ghost=new Path(), tip=new Path(), stroke=new Path(), contextStroke=new Path();
-        private final PathMeasure measure=new PathMeasure(), contextMeasure=new PathMeasure();
-        private final float[] endGeometry=new float[6];
+        private final Path route=new Path(), ghost=new Path(), body=new Path(), tip=new Path();
+        private final PathMeasure measure=new PathMeasure();
         private final float[] endpoint=new float[2], tangent=new float[2];
-        private final RadialGradient aura=new RadialGradient(0,.03f,.72f,
-            new int[]{0x203ef3df,0x083ef3df,0x003ef3df},null,Shader.TileMode.CLAMP);
         private TurnCue.Direction direction;
         private String exitNumber="";
+        private int uTurnSide;
         private final Typeface exitFace=Typeface.create("sans-serif-medium",Typeface.NORMAL);
         private TurnCue.Stage stage=TurnCue.Stage.NORMAL;
-        private long start;
-        private float length,contextLength;
         static int accent(TurnCue.Stage stage){
             return stage==TurnCue.Stage.NOW?0xffff6874:stage==TurnCue.Stage.NEAR?0xffffb45e:0xff55edbe;
         }
-        private final boolean still;
         TurnArrow(Context c){this(c,false);}
-        TurnArrow(Context c,boolean still){super(c);this.still=still;setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
-        void update(TurnCue.Direction d,TurnCue.Stage nextStage,String exitNumber){
-            if(!this.exitNumber.equals(exitNumber)){this.exitNumber=exitNumber;invalidate();}
-            if(stage!=nextStage){stage=nextStage;invalidate();}
-            if(direction==d)return;
-            direction=d;
-            if(d!=null)build(d);
-            start=android.os.SystemClock.uptimeMillis();invalidate();
-        }
-        private static void exitBranch(Path p,float side,boolean move){
-            if(move)p.moveTo(0,.34f);
-            p.lineTo(0,.10f);
-            p.cubicTo(0,-.07f,.28f*side,-.10f,.40f*side,-.31f);
+        TurnArrow(Context c,boolean compact){super(c);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        void update(TurnCue.Direction d,TurnCue.Stage next,String exit){update(d,next,exit,0);}
+        void update(TurnCue.Direction d,TurnCue.Stage next,String exit,int side){
+            String number=d==TurnCue.Direction.ROUNDABOUT&&exit.matches("[1-9][0-9]{0,2}")?exit:"";
+            if(direction==d&&stage==next&&exitNumber.equals(number)&&uTurnSide==side)return;
+            boolean changed=direction!=d||uTurnSide!=side;
+            direction=d;stage=next;exitNumber=number;uTurnSide=side;
+            if(changed&&d!=null)build(d);invalidate();
         }
         private void build(TurnCue.Direction d){
-            route.rewind();ghost.rewind();tip.rewind();
+            route.rewind();ghost.rewind();body.rewind();tip.rewind();
             float x=d.horizontalSide();
-            boolean arrow=true;
+            boolean head=true;
             switch(d){
                 case LEFT: case RIGHT:
-                    route.moveTo(-.25f*x,.34f);route.lineTo(-.25f*x,-.06f);
-                    route.quadTo(-.25f*x,-.22f,-.08f*x,-.22f);route.lineTo(.37f*x,-.22f);break;
+                    route.moveTo(-.22f*x,.36f);route.lineTo(-.22f*x,-.03f);
+                    route.quadTo(-.22f*x,-.23f,-.02f*x,-.23f);route.lineTo(.39f*x,-.23f);break;
                 case SLIGHT_LEFT: case SLIGHT_RIGHT:
-                    route.moveTo(-.22f*x,.35f);route.lineTo(-.22f*x,.08f);
-                    route.quadTo(-.22f*x,-.04f,-.12f*x,-.12f);route.lineTo(.29f*x,-.39f);break;
+                    route.moveTo(-.18f*x,.35f);route.lineTo(-.18f*x,.06f);
+                    route.cubicTo(-.18f*x,-.07f,.08f*x,-.14f,.32f*x,-.34f);break;
                 case SHARP_LEFT: case SHARP_RIGHT:
                     route.moveTo(-.23f*x,.36f);route.lineTo(-.23f*x,-.24f);
-                    route.quadTo(-.23f*x,-.36f,-.10f*x,-.27f);route.lineTo(.33f*x,.04f);break;
+                    route.quadTo(-.23f*x,-.35f,-.10f*x,-.27f);route.lineTo(.33f*x,.04f);break;
                 case KEEP_LEFT: case KEEP_RIGHT:
-                    route.moveTo(0,.35f);route.lineTo(0,.12f);
-                    route.cubicTo(0,-.06f,.27f*x,-.10f,.33f*x,-.37f);
-                    ghost.moveTo(0,.12f);ghost.lineTo(0,-.37f);break;
+                    route.moveTo(0,.35f);route.cubicTo(0,.09f,.22f*x,.07f,.30f*x,-.34f);
+                    ghost.moveTo(0,.26f);ghost.cubicTo(0,.10f,-.20f*x,.03f,-.29f*x,-.29f);break;
                 case EXIT_LEFT: case EXIT_RIGHT:
-                    route.moveTo(0,.34f);exitBranch(route,x,false);
-                    ghost.moveTo(0,.10f);ghost.lineTo(0,-.37f);break;
+                    route.moveTo(-.12f*x,.35f);route.cubicTo(-.12f*x,.10f,-.04f*x,.01f,.37f*x,-.34f);
+                    ghost.moveTo(-.12f*x,.23f);ghost.lineTo(-.12f*x,-.35f);break;
                 case EXIT:
-                    exitBranch(ghost,-1,true);exitBranch(ghost,1,true);
-                    route.moveTo(0,.34f);route.lineTo(0,.10f);arrow=false;break;
+                    route.moveTo(0,.35f);route.lineTo(0,.10f);head=false;break;
                 case MERGE_LEFT: case MERGE_RIGHT:
-                    route.moveTo(-.30f*x,.33f);route.cubicTo(-.13f*x,.22f,.09f*x,.08f,.09f*x,-.12f);
-                    route.lineTo(.09f*x,-.40f);
-                    ghost.moveTo(.09f*x,.33f);ghost.lineTo(.09f*x,-.40f);break;
+                    route.moveTo(-.29f*x,.35f);route.cubicTo(-.24f*x,.21f,.10f*x,.08f,.10f*x,-.10f);
+                    route.lineTo(.10f*x,-.35f);break;
                 case MERGE:
-                    ghost.moveTo(-.31f,.34f);ghost.quadTo(-.16f,.21f,0,.06f);
-                    ghost.moveTo(.31f,.34f);ghost.quadTo(.16f,.21f,0,.06f);
-                    route.moveTo(0,.35f);route.lineTo(0,-.39f);break;
+                    route.moveTo(0,.35f);route.lineTo(0,-.35f);break;
                 case ROUNDABOUT:
-                    ghost.addCircle(0,-.065f,.264f,Path.Direction.CW);
-                    ghost.moveTo(0,-.33f);ghost.lineTo(0,-.45f);
-                    ghost.moveTo(-.264f,-.065f);ghost.quadTo(-.36f,-.065f,-.46f,-.108f);
-                    ghost.moveTo(.264f,-.065f);ghost.quadTo(.36f,-.065f,.46f,-.108f);
-                    route.moveTo(0,.44f);route.lineTo(0,.207f);arrow=false;break;
+                    route.addCircle(0,-.10f,.24f,Path.Direction.CW);
+                    route.moveTo(0,.40f);route.lineTo(0,.14f);head=false;break;
                 case UTURN:
-                    route.moveTo(-.24f,.35f);route.lineTo(-.24f,-.07f);
-                    route.cubicTo(-.24f,-.46f,.24f,-.46f,.24f,-.07f);route.lineTo(.24f,.31f);break;
+                    float side=uTurnSide==0?1:uTurnSide;
+                    route.moveTo(-.22f*side,.35f);route.lineTo(-.22f*side,-.09f);
+                    route.cubicTo(-.22f*side,-.43f,.22f*side,-.43f,.22f*side,-.09f);route.lineTo(.22f*side,.29f);break;
                 case STRAIGHT:
-                    route.moveTo(0,.35f);route.lineTo(0,-.37f);break;
+                    route.moveTo(0,.35f);route.lineTo(0,-.36f);break;
             }
-            measure.setPath(route,false);length=measure.getLength();
-            contextMeasure.setPath(ghost,false);
-            contextLength=0f;
-            do {contextLength+=contextMeasure.getLength();} while(contextMeasure.nextContour());
-            if(arrow&&length>0&&measure.getPosTan(length,endpoint,tangent)){
-                float x0=endpoint[0],y0=endpoint[1],tx=tangent[0],ty=tangent[1];
-                float bx=x0-tx*.17f,by=y0-ty*.17f;
-                endGeometry[0]=x0;endGeometry[1]=y0;
-                endGeometry[2]=bx-ty*.125f;endGeometry[3]=by+tx*.125f;
-                endGeometry[4]=bx+ty*.125f;endGeometry[5]=by-tx*.125f;
-                tip.moveTo(endGeometry[2],endGeometry[3]);tip.lineTo(x0,y0);tip.lineTo(endGeometry[4],endGeometry[5]);
-            }
+            if(!head){body.set(route);return;}
+            measure.setPath(route,false);float length=measure.getLength();
+            if(length<=.11f||!measure.getPosTan(length,endpoint,tangent)){body.set(route);return;}
+            measure.getSegment(0,length-.092f,body,true);
+            float x0=endpoint[0],y0=endpoint[1],tx=tangent[0],ty=tangent[1];
+            float bx=x0-tx*.192f,by=y0-ty*.192f;
+            tip.moveTo(x0,y0);
+            tip.lineTo(bx-ty*.124f,by+tx*.124f);
+            tip.lineTo(x0-tx*.147f,y0-ty*.147f);
+            tip.lineTo(bx+ty*.124f,by-tx*.124f);
+            tip.close();
+        }
+        private void layer(Canvas c,int color,float width,float edge){
+            p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(width);c.drawPath(body,p);
+            if(tip.isEmpty())return;
+            p.setStyle(Paint.Style.FILL_AND_STROKE);p.setStrokeWidth(edge);c.drawPath(tip,p);
         }
         @Override protected void onDraw(Canvas c){
-            if(direction==null||length<=0)return;
-            float z=Math.min(getWidth(),getHeight())*.89f;
-            if(z<=0)return;
-            c.save();c.translate(getWidth()/2f,getHeight()/2f);c.scale(z,z);
-            boolean moving=!still&&CockpitMotion.enabled()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==View.VISIBLE&&isAttachedToWindow();
-            int color=accent(stage);
-            p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShader(aura);
-            c.drawOval(-.69f,-.47f,.69f,.50f,p);p.setShader(null);
-            p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
-            if(direction==TurnCue.Direction.ROUNDABOUT){
-                p.setColor(0xff29474f);p.setStrokeWidth(.126f);c.drawPath(ghost,p);
-                p.setColor(0xff5a7e83);p.setStrokeWidth(.022f);c.drawCircle(0,-.065f,.324f,p);
-                p.setStyle(Paint.Style.FILL);
-                if(!exitNumber.isEmpty()){
-                    p.setColor(color);p.setTextAlign(Paint.Align.CENTER);
-                    p.setTypeface(exitFace);p.setTextSize(exitNumber.length()>2?.175f:.225f);
-                    c.drawText(exitNumber,0,.012f,p);
-                }else{
-                    p.setColor(0xff57767c);c.drawCircle(0,-.065f,.036f,p);
-                }
-                p.setStyle(Paint.Style.STROKE);
+            if(direction==null)return;
+            float size=Math.min(getWidth(),getHeight())*.96f;if(size<=0)return;
+            c.save();c.translate(getWidth()/2f,getHeight()/2f);c.scale(size,size);
+            p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+            if(!ghost.isEmpty()){
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.052f);p.setColor(0xff537b7d);c.drawPath(ghost,p);
             }
-            if(!moving){
-                p.setColor(0xff5c8790);p.setStrokeWidth(.065f);c.drawPath(ghost,p);
-                p.setColor(color);p.setStrokeWidth(.090f);c.drawPath(route,p);c.drawPath(tip,p);
-            }else{
-                long t=(android.os.SystemClock.uptimeMillis()-start)%ManeuverMotion.CYCLE;
-                float body=ManeuverMotion.body(t),head=ManeuverMotion.head(t),opacity=ManeuverMotion.opacity(t);
-                // Keep a readable reference at urgent distances, without replacing the drawing animation.
-                if(stage!=TurnCue.Stage.NORMAL){
-                    p.setColor(color);p.setAlpha(stage==TurnCue.Stage.NOW?150:100);
-                    p.setStrokeWidth(.053f);c.drawPath(route,p);c.drawPath(tip,p);
-                    p.setColor(0xff4b6770);p.setStrokeWidth(.045f);c.drawPath(ghost,p);
-                }
-                float contextual=ManeuverMotion.context(t);
-                if(contextLength>0&&contextual>0){
-                    contextStroke.rewind();contextMeasure.setPath(ghost,false);
-                    // Reveal each optional lane symmetrically. No side is implied for an unqualified exit.
-                    do{
-                        float size=contextMeasure.getLength();
-                        if(size>0)contextMeasure.getSegment(0,size*contextual,contextStroke,true);
-                    }while(contextMeasure.nextContour());
-                    p.setColor(0xff6f939c);p.setAlpha(Math.round(175f*opacity));p.setStrokeWidth(.064f);
-                    c.drawPath(contextStroke,p);
-                }
-                if(body>0&&opacity>0){
-                    stroke.rewind();measure.getSegment(0,length*body,stroke,true);
-                    p.setColor(color);p.setAlpha(Math.round(40f*opacity));p.setStrokeWidth(.155f);c.drawPath(stroke,p);
-                    p.setAlpha(Math.round((stage==TurnCue.Stage.NORMAL?228:255)*opacity));
-                    p.setStrokeWidth(.074f+.016f*body);c.drawPath(stroke,p);
-                }
-                if(!tip.isEmpty()&&head>0&&opacity>0){
-                    float x0=endGeometry[0],y0=endGeometry[1];
-                    p.setColor(color);p.setAlpha(Math.round(248f*opacity));p.setStrokeWidth(.090f);
-                    c.drawLine(x0,y0,x0+(endGeometry[2]-x0)*head,y0+(endGeometry[3]-y0)*head,p);
-                    c.drawLine(x0,y0,x0+(endGeometry[4]-x0)*head,y0+(endGeometry[5]-y0)*head,p);
-                }
+            final int accent=accent(stage);
+            int edge=stage==TurnCue.Stage.NOW?0xff933744:stage==TurnCue.Stage.NEAR?0xff986234:0xff2c8b79;
+            int core=stage==TurnCue.Stage.NOW?0xffffe7ea:stage==TurnCue.Stage.NEAR?0xfffff1dc:0xffebfff7;
+            layer(c,(accent&0x00ffffff)|0x17000000,.174f,.046f);
+            layer(c,edge,.122f,.026f);
+            layer(c,accent,.092f,.014f);
+            p.setColor(core);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.046f);c.drawPath(body,p);
+            if(!tip.isEmpty()){
+                c.save();c.translate(endpoint[0],endpoint[1]);c.scale(.75f,.75f);c.translate(-endpoint[0],-endpoint[1]);
+                p.setStrokeWidth(.009f);p.setStyle(Paint.Style.FILL_AND_STROKE);c.drawPath(tip,p);c.restore();
+            }
+            if(!exitNumber.isEmpty()){
+                p.setColor(core);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);
+                p.setTypeface(exitFace);p.setTextSize(exitNumber.length()>2?.15f:.18f);
+                c.drawText(exitNumber,0,-.10f-(p.ascent()+p.descent())/2,p);
             }
             c.restore();
-            if(moving)postInvalidateDelayed(33);
-        }
-        @Override public void onWindowFocusChanged(boolean hasFocus){
-            super.onWindowFocusChanged(hasFocus);invalidate();
         }
     }
     private void navigation(){

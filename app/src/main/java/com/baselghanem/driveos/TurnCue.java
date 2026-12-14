@@ -31,6 +31,13 @@ final class TurnCue {
     private TurnCue(Direction direction,String distance,String exitNumber,boolean immediate,String sourceKey) {
         this.direction=direction;this.distance=distance;this.exitNumber=exitNumber;this.immediate=immediate;this.sourceKey=sourceKey;
     }
+    int uTurnSide(){
+        if(direction!=Direction.UTURN)return 0;
+        String prefix="(?:make a u[ -]turn|u[ -]turn|استدر للخلف|قم بالدوران للخلف)";
+        if(match(sourceKey,prefix+" (?:to the )?(?:left|(?:الي |نحو )?(?:ال)?يسار)"))return -1;
+        if(match(sourceKey,prefix+" (?:to the )?(?:right|(?:الي |نحو )?(?:ال)?يمين)"))return 1;
+        return 0;
+    }
     String label() { return exitNumber.isEmpty()?direction.label:(direction==Direction.ROUNDABOUT?"دوار · مخرج ":"مخرج ")+exitNumber; }
 
     private static final String LENGTH="[0-9]+(?:[.,٫][0-9]+)?\\s*(?:kilometers?|kilometres?|meters?|metres?|miles?|yards?|feet|mi|km|m|ft|yd|كم|كيلومتر(?:ا|ات)?|متر(?:ا|ات)?|امتار|م)(?![\\p{L}0-9])";

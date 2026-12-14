@@ -15,6 +15,10 @@ public final class TurnCueTest {
         if((cue==null?null:cue.direction)!=expected)throw new AssertionError(title+" / "+detail+" next "+expected);
     }
     public static void main(String[] args){
+        if(TurnCue.read("Make a U-turn left","").uTurnSide()!=-1
+           ||TurnCue.read("Make a U-turn to the right","").uTurnSide()!=1
+           ||TurnCue.read("Make a U-turn on Right St","").uTurnSide()!=0)
+            throw new AssertionError("only explicit U-turn sides affect the display");
         String farExit="2.1 km · Take the slip road on the right to Al-Shahid St.";
         ok(farExit,"",TurnCue.Direction.EXIT_RIGHT,"2.1 km");
         ok(farExit,"Arrive at 5:01 pm",TurnCue.Direction.EXIT_RIGHT,"2.1 km");
