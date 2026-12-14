@@ -1,3 +1,7 @@
+## 0.5.11-test — Animated Sakinah header
+- Car only. Long verses move through a clipped right-to-left header viewport using the same Qatami verse timings and audio position as Sakinah, not guessed word timings. Short verses that fit stay centered.
+- Pause, buffering, track switches and seeking clear stale text. There are no changes to pairing, navigation or Companion.
+
 ## 0.5.10-test — Sakinah in the car dashboard
 - Car only. Open Apps → Sakinah inside Basel Drive, start recitation, and return to the dashboard. The header reflects the current verse from the same player only while timing and playback are available. Long text is a preview; open the player for the complete verse. The existing standalone Sakinah shortcut remains. No pairing or Companion changes.
 

@@ -23,7 +23,8 @@ final class DriveDashboard {
     private final LinearLayout root;
     private final FrameLayout shell;
     private final SakinahPanel sakinah;
-    private final TextView sakinahVerse, brand;
+    private final SakinahTicker sakinahVerse;
+    private final TextView brand;
     private final boolean wideHeader;
     private final LinearLayout pipCard;
     private final TurnArrow pipArrow;
@@ -98,12 +99,7 @@ final class DriveDashboard {
         brand.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
         brand.setLetterSpacing(.10f);
         header.addView(brand,new LinearLayout.LayoutParams(0,dp(46),1));
-        sakinahVerse=text("",17,0xffe5d3a7,false);
-        sakinahVerse.setTypeface(Typeface.DEFAULT);
-        sakinahVerse.setTextDirection(View.TEXT_DIRECTION_RTL);
-        sakinahVerse.setGravity(Gravity.CENTER);
-        sakinahVerse.setMaxLines(2);
-        sakinahVerse.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        sakinahVerse=new SakinahTicker(a);
         sakinahVerse.setPadding(dp(12),0,dp(12),0);
         sakinahVerse.setVisibility(View.GONE);
         header.addView(sakinahVerse,new LinearLayout.LayoutParams(0,dp(46),1));
@@ -611,9 +607,9 @@ final class DriveDashboard {
         }).setNegativeButton("اغلاق",null));
     }
     boolean closeSakinah(){return sakinah.hide();}
-    private void showSakinahVerse(String verse){
-        boolean show=wideHeader&&!verse.isEmpty();
-        sakinahVerse.setText(show?verse:"");
+    private void showSakinahVerse(SakinahTicker.Sample verse){
+        boolean show=wideHeader&&verse!=null;
+        sakinahVerse.render(show?verse:null);
         boolean wasShown=sakinahVerse.getVisibility()==View.VISIBLE;
         if(show==wasShown)return;
         LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)brand.getLayoutParams();
