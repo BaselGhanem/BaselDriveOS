@@ -1,9 +1,9 @@
 {
   "automotive": {
-    "path": "downloads/0.5.15-test/BaselDriveOS-Automotive.apk",
-    "versionCode": 31,
-    "versionName": "0.5.15-test",
-    "sha256": "518704300ccd7253d9c589a58ac0456e5faad84f499859c7fa11882acb61f4b5"
+    "path": "downloads/0.5.16-test/BaselDriveOS-Automotive.apk",
+    "versionCode": 32,
+    "versionName": "0.5.16-test",
+    "sha256": "a0c3e8ec8be85f2c7a4d8d5b5451a24ca562a62b72b19b142b1c0e1eaae6af9f"
   },
   "companion": {
     "path": "downloads/0.5.8-test/BaselDriveOS-Companion.apk",

@@ -518,20 +518,27 @@ final class DriveDashboard {
         private TurnCue.Direction direction;
         private String exitNumber="";
         private int uTurnSide;
+        private final boolean compact;
+        private long changedAt=-1;
         private final Typeface exitFace=Typeface.create("sans-serif-medium",Typeface.NORMAL);
         private TurnCue.Stage stage=TurnCue.Stage.NORMAL;
         static int accent(TurnCue.Stage stage){
             return stage==TurnCue.Stage.NOW?0xffff6874:stage==TurnCue.Stage.NEAR?0xffffb45e:0xff55edbe;
         }
         TurnArrow(Context c){this(c,false);}
-        TurnArrow(Context c,boolean compact){super(c);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        TurnArrow(Context c,boolean compact){super(c);this.compact=compact;setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
         void update(TurnCue.Direction d,TurnCue.Stage next,String exit){update(d,next,exit,0);}
         void update(TurnCue.Direction d,TurnCue.Stage next,String exit,int side){
             String number=d==TurnCue.Direction.ROUNDABOUT&&exit.matches("[1-9][0-9]{0,2}")?exit:"";
             if(direction==d&&stage==next&&exitNumber.equals(number)&&uTurnSide==side)return;
             boolean changed=direction!=d||uTurnSide!=side;
             direction=d;stage=next;exitNumber=number;uTurnSide=side;
-            if(changed&&d!=null)build(d);invalidate();
+            if(changed&&d!=null){
+                build(d);
+                changedAt=!compact&&CockpitMotion.enabled()&&isShown()&&hasWindowFocus()&&isAttachedToWindow()
+                    ?android.os.SystemClock.uptimeMillis():-1;
+            }else if(d==null)changedAt=-1;
+            invalidate();
         }
         private void build(TurnCue.Direction d){
             route.rewind();ghost.rewind();body.rewind();tip.rewind();
@@ -598,7 +605,15 @@ final class DriveDashboard {
             final int accent=accent(stage);
             int edge=stage==TurnCue.Stage.NOW?0xff933744:stage==TurnCue.Stage.NEAR?0xff986234:0xff2c8b79;
             int core=stage==TurnCue.Stage.NOW?0xffffe7ea:stage==TurnCue.Stage.NEAR?0xfffff1dc:0xffebfff7;
-            layer(c,(accent&0x00ffffff)|0x17000000,.174f,.046f);
+            int haloAlpha=23;
+            long elapsed=android.os.SystemClock.uptimeMillis()-changedAt;
+            if(changedAt>=0&&elapsed>=0&&elapsed<220&&CockpitMotion.enabled()&&hasWindowFocus()){
+                // A short emphasis once per new shape; the road and head remain solid throughout.
+                float progress=elapsed/220f;
+                haloAlpha+=Math.round(31*(1-progress)*(1-progress));
+                postInvalidateOnAnimation();
+            }
+            layer(c,(accent&0x00ffffff)|(haloAlpha<<24),.174f,.046f);
             layer(c,edge,.122f,.026f);
             layer(c,accent,.092f,.014f);
             p.setColor(core);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.046f);c.drawPath(body,p);

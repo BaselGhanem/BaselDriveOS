@@ -1,3 +1,6 @@
+## 0.5.16-test - Car
+- Brief subtle arrow accent on maneuver changes only; no animation cycle and no PiP animation.
+
 ## 0.5.15-test - Car
 - Lumen Path V2: steady navigation glyphs with luminous cores, clearer curve/turn silhouettes, and restrained branches for keep/exit cues.
 
