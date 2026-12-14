@@ -55,6 +55,7 @@ final class DriveDashboard {
     private final NavPresentation presentation=new NavPresentation();
     private final TravelPrayer travelPrayer;
     private final SpokenTurns spokenTurns;
+    private final SupportedApps supportedApps=new SupportedApps();
     private final LinearLayout shortcuts;
     private final TextView homeRoute,workRoute,shortcutNote;
     private boolean phoneOnline;
@@ -204,6 +205,14 @@ final class DriveDashboard {
         LinearLayout.LayoutParams volumeA=new LinearLayout.LayoutParams(0,-1,.8f);volumeA.rightMargin=dp(4);quick.addView(less,volumeA);
         LinearLayout.LayoutParams volumeB=new LinearLayout.LayoutParams(0,-1,.8f);volumeB.rightMargin=dp(4);quick.addView(more,volumeB);
         LocalFmRadio fm=new LocalFmRadio(a);
+        supportedApps.add("سكينة • مشغل داخل Basel Drive",()->true,()->{
+            if(!sakinah.open())Toast.makeText(a,"تعذر فتح مشغل سكينة",Toast.LENGTH_SHORT).show();
+        });
+        supportedApps.add("تطبيق سكينة المنفصل",()->sakinahLauncher()!=null,()->{
+            try{Intent open=sakinahLauncher();if(open==null)throw new IllegalStateException();a.startActivity(open);}
+            catch(RuntimeException unavailable){Toast.makeText(a,"تعذر فتح تطبيق سكينة",Toast.LENGTH_SHORT).show();}
+        });
+        supportedApps.add("راديو السيارة FM",fm::hasSupportedLauncher,fm::openSupported);
         TextView radio=button("راديو FM",fm::open,false);
         radio.setContentDescription("راديو السيارة FM، كبسة مطولة لتغيير التطبيق");
         radio.setOnLongClickListener(v->{fm.change();return true;});
@@ -679,19 +688,21 @@ final class DriveDashboard {
         brand.setLayoutParams(params);
         sakinahVerse.setVisibility(show?View.VISIBLE:View.GONE);
     }
+    private Intent sakinahLauncher(){
+        try{return a.getPackageManager().getLaunchIntentForPackage("com.baselghanem.sakinah");}
+        catch(RuntimeException unavailable){return null;}
+    }
     private void apps(){
-        org.json.JSONArray all=latest.optJSONArray("phoneApps");
-        java.util.ArrayList<String> labels=new java.util.ArrayList<>();
-        Intent sakina=a.getPackageManager().getLaunchIntentForPackage("com.baselghanem.sakinah");
-        labels.add("سكينة • تشغيل داخل Basel Drive");
-        if(sakina!=null)labels.add("فتح تطبيق سكينة المنفصل");
-        if(all!=null)for(int i=0;i<all.length();i++){String name=all.optString(i,"");if(!name.isEmpty())labels.add(name+" • الهاتف");}
-        if(labels.isEmpty()){CockpitMotion.show(new AlertDialog.Builder(a).setTitle("تطبيقات الهاتف").setMessage("بانتظار مزامنة التطبيقات من الهاتف").setPositiveButton("اغلاق",null));return;}
-        CockpitMotion.show(new AlertDialog.Builder(a).setTitle("تطبيقاتي • التطبيقات المتاحة").setItems(labels.toArray(new String[0]),(d,i)->{
-            if(i==0){if(!sakinah.open())Toast.makeText(a,"تعذر فتح مشغل سكينة",Toast.LENGTH_SHORT).show();}
-            else if(i==1&&sakina!=null){try{a.startActivity(sakina);}catch(RuntimeException ex){Toast.makeText(a,"تعذر فتح سكينة",Toast.LENGTH_SHORT).show();}}
-            else Toast.makeText(a,"مثبت على الهاتف؛ التشغيل عن بعد غير متاح حاليا",Toast.LENGTH_SHORT).show();
-        }).setNegativeButton("اغلاق",null));
+        java.util.List<SupportedApps.Entry> available=supportedApps.available();
+        if(available.isEmpty()){
+            CockpitMotion.show(new AlertDialog.Builder(a).setTitle("التطبيقات المدعومة")
+                .setMessage("ما في تطبيق مدعوم متاح على هالشاشة هلأ.").setPositiveButton("اغلاق",null));
+            return;
+        }
+        String[] labels=new String[available.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=available.get(i).title;
+        CockpitMotion.show(new AlertDialog.Builder(a).setTitle("التطبيقات المدعومة")
+            .setItems(labels,(dialog,i)->available.get(i).launch.run()).setNegativeButton("اغلاق",null));
     }
     private long lastVolumeNotice=-5000;
     private void volumeNotice(String message){

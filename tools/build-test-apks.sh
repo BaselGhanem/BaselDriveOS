@@ -5,12 +5,13 @@ cd "$(dirname "$0")/.."
 w="$(mktemp -d)";trap 'rm -rf "$w"' EXIT
 for flavor in "${@:-automotive}"; do
  iscar=false;name="BASEL DRIVE Companion";label=Companion;version=0.5.8-test;code=13
- if [[ "$flavor" == automotive ]]; then iscar=true;name='BASEL DRIVE OS';label=Automotive;version=0.5.13-test;code=29; fi
+ if [[ "$flavor" == automotive ]]; then iscar=true;name='BASEL DRIVE OS';label=Automotive;version=0.5.14-test;code=30; fi
  out="downloads/$version";mkdir -p "$out"
  q="$w/$flavor";mkdir -p "$q/classes" "$q/dex" "$q/res/values"
  printf 'package com.baselghanem.driveos; public final class BuildConfig {public static final boolean IS_CAR=%s; public static final String VERSION_NAME="%s";}\n' "$iscar" "$version" > "$q/BuildConfig.java"
  python3 tools/make-manifest.py "$flavor" "$version" "$code" "$q/AndroidManifest.xml"
  printf '<resources><string name="app_name">%s</string></resources>\n' "$name" > "$q/res/values/strings.xml"
+ if [[ -d "app/src/$flavor/res" ]]; then cp -a "app/src/$flavor/res/." "$q/res/"; fi
  mapfile -t src < <(find app/src/main/java -name '*.java' |sort)
  if [[ -n "${ECJ_JAR:-}" ]]; then
   java -jar "$ECJ_JAR" -nowarn -encoding UTF-8 -source 1.8 -target 1.8 -cp "$ANDROID_JAR:$ZXING_JAR" -d "$q/classes" "$q/BuildConfig.java" "${src[@]}"

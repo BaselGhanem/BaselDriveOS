@@ -1,3 +1,7 @@
+## 0.5.14-test - Car
+- New launcher artwork with adaptive and legacy resources.
+- Apps lists only working, registered integrations; no raw phone app inventory.
+
 ## 0.5.13-test - Car
 - Keep-left/right remains the primary lane maneuver even at a distance.
 - Larger navigation card and separate countdown, current ETA, original ETA and difference fields.

@@ -31,7 +31,18 @@ final class LocalFmRadio {
         prefs=activity.getSharedPreferences("drive_car_options",0);
     }
 
-    void open(){
+    boolean hasSupportedLauncher(){
+        if(!BuildConfig.IS_CAR)return false;
+        String remembered=prefs.getString(COMPONENT,"");
+        for(Target target:launchers())
+            if((target.suggested&&target.system)||target.component.flattenToString().equals(remembered))return true;
+        return false;
+    }
+
+    void open(){open(true);}
+    void openSupported(){open(false);}
+
+    private void open(boolean allowOther){
         if(!BuildConfig.IS_CAR)return;
         List<Target> installed=launchers();
         String remembered=prefs.getString(COMPONENT,"");
@@ -42,23 +53,23 @@ final class LocalFmRadio {
                 break;
             }
         }
-        choose(installed,false);
+        choose(installed,false,allowOther);
     }
 
     void change(){
-        if(BuildConfig.IS_CAR)choose(launchers(),false);
+        if(BuildConfig.IS_CAR)choose(launchers(),false,true);
     }
 
-    private void choose(List<Target> installed,boolean showAll){
+    private void choose(List<Target> installed,boolean showAll,boolean allowOther){
         List<Target> choices=new ArrayList<>();
         for(Target target:installed)
-            if(showAll||target.suggested)choices.add(target);
+            if(showAll||(target.suggested&&(allowOther||target.system)))choices.add(target);
         if(choices.isEmpty()){
-            if(!showAll&&!installed.isEmpty()){
+            if(allowOther&&!showAll&&!installed.isEmpty()){
                 CockpitMotion.show(new AlertDialog.Builder(activity)
                     .setTitle("راديو السيارة FM")
                     .setMessage("ما لقينا تطبيق راديو باسم معروف. اذا الراديو بيظهر بقائمة تطبيقات الشاشة، اختاره من التطبيقات.")
-                    .setPositiveButton("عرض تطبيقات الشاشة",(d,w)->choose(installed,true))
+                    .setPositiveButton("عرض تطبيقات الشاشة",(d,w)->choose(installed,true,true))
                     .setNegativeButton("الغاء",null));
                 return;
             }
@@ -85,8 +96,8 @@ final class LocalFmRadio {
                 Target target=choices.get(index);
                 if(launch(target))prefs.edit().putString(COMPONENT,target.component.flattenToString()).apply();
             }).setNegativeButton("الغاء",null);
-        if(!showAll&&choices.size()<installed.size())
-            dialog.setNeutralButton("باقي التطبيقات",(d,w)->choose(installed,true));
+        if(allowOther&&!showAll&&choices.size()<installed.size())
+            dialog.setNeutralButton("باقي التطبيقات",(d,w)->choose(installed,true,true));
         CockpitMotion.show(dialog);
     }
 
