@@ -9,6 +9,8 @@
  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
  <uses-feature android:name="android.hardware.microphone" android:required="false"/>
  <application>
+ <activity android:name="com.baselghanem.driveos.VehiclePreviewActivity" android:exported="false"
+   android:screenOrientation="sensorLandscape" android:excludeFromRecents="true"/>
  <activity android:name="com.baselghanem.driveos.VoiceStudioActivity" android:exported="false"/>
  <activity android:name="com.baselghanem.driveos.DestinationLaunchActivity" android:exported="false" android:excludeFromRecents="true"/>
  <service android:name="com.baselghanem.driveos.CompanionSync" android:exported="false" android:foregroundServiceType="location|dataSync"/>

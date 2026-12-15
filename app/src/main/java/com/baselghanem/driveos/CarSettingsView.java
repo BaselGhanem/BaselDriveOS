@@ -32,6 +32,7 @@ final class CarSettingsView {
     private int selected;
     private final Context c;
     private final Typeface face;
+    private final boolean preview;
     private boolean linked,saved;
     private long expires;
     private final Runnable clock=new Runnable(){
@@ -50,7 +51,11 @@ final class CarSettingsView {
     };
 
     CarSettingsView(Context c,Runnable wifi,Runnable openSetup,Runnable exit){
-        this.c=c;
+        this(c,wifi,openSetup,exit,false);
+    }
+
+    CarSettingsView(Context c,Runnable wifi,Runnable openSetup,Runnable exit,boolean preview){
+        this.c=c;this.preview=preview;
         Typeface loaded=Typeface.DEFAULT;
         try{loaded=Typeface.createFromAsset(c.getAssets(),"Almarai-Regular.ttf");}catch(RuntimeException ignored){}
         face=loaded;
@@ -128,7 +133,7 @@ final class CarSettingsView {
         }else{put(body,guide,0);put(body,stage,10);}
 
         panes[0]=body;
-        LinearLayout release=tabPane(page,margin,"تحديثات Drive OS","اصدار السيارة الحالي: "+BuildConfig.VERSION_NAME);
+        LinearLayout release=tabPane(page,margin,"تحديثات Drive OS",(preview?"اصدار السيارة المعروض: "+VehiclePreviewFrames.CAR_VERSION:"اصدار السيارة الحالي: "+BuildConfig.VERSION_NAME));
         update=button("فحص التحديثات",true,compact);put(release,update,12);
         panes[1]=release;
         LinearLayout diagnostic=tabPane(page,margin,"تشخيص الشاشة","مواصفات الشاشة والاشياء اللي ممكن تحتاج تفحصها.");
@@ -176,7 +181,8 @@ final class CarSettingsView {
             tabs[i].setBackground(buttonBackground(active));
             tabs[i].setTextColor(active?INK:TEXT);
         }
-        if(index==2&&diagnosticsText.length()==0)diagnosticsText.setText(Diagnostics.report(c));
+        if(index==2&&diagnosticsText.length()==0)
+            diagnosticsText.setText(preview?"النتائج بتظهر هون لما تفحص شاشة السيارة. ما قرأنا بيانات الموبايل.":Diagnostics.report(c));
         root.post(()->root.scrollTo(0,0));
     }
     private LinearLayout tabPane(LinearLayout parent,int margin,String title,String detail){

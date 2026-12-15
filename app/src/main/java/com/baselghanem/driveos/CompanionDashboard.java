@@ -108,6 +108,14 @@ final class CompanionDashboard {
         hero.addView(open,pOpen);
         open.setOnClickListener(v->pairing.run());
 
+        LinearLayout preview=tile(true);
+        preview.addView(text("معاينة شاشة السيارة  ‹",19,TEAL,true));
+        preview.addView(text("شوف شكل التطبيق وجربه بدون اقتران",14,WHITE,false));
+        preview.setFocusable(true);
+        preview.setContentDescription("معاينة شاشة السيارة");
+        preview.setOnClickListener(v->VehiclePreviewActivity.open(a));
+        append(body,preview,11);
+
         TextView shortcuts=text("البيت والشغل  ‹",16,WHITE,true);
         shortcuts.setGravity(Gravity.CENTER);
         shortcuts.setBackground(new RippleDrawable(ColorStateList.valueOf(0x334de8d6),outline(0xff133337,0xff327a7b,14),null));

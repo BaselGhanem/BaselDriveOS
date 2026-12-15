@@ -20,6 +20,9 @@ import java.util.Locale;
 final class DriveDashboard {
     private static final int INK=0xff081214, TEAL=0xff68f5e6, WHITE=0xffeff9f8, MUTED=0xffabc3c7;
     private final Activity a;
+    private final boolean preview;
+    private final Runnable previewHome,previewNav;
+    private java.util.List<String> previewHeadlines=java.util.Collections.emptyList();
     private final LinearLayout root;
     private final FrameLayout shell;
     private final SakinahPanel sakinah;
@@ -79,10 +82,15 @@ final class DriveDashboard {
     }
 
     DriveDashboard(Activity a,Runnable setup,Runnable maps,java.util.function.Consumer<String> go){
-        this.a=a;spokenTurns=new SpokenTurns(a);
-        arrivalStore=a.getSharedPreferences("local_trip_estimate",Context.MODE_PRIVATE);
-        int w=a.getResources().getConfiguration().screenWidthDp;
-        int h=a.getResources().getConfiguration().screenHeightDp;
+        this(a,setup,go,null,null);
+    }
+
+    DriveDashboard(Activity a,Runnable setup,java.util.function.Consumer<String> go,Runnable previewHome,Runnable previewNav){
+        this.a=a;this.previewHome=previewHome;this.previewNav=previewNav;
+        preview=previewHome!=null;spokenTurns=new SpokenTurns(a);
+        arrivalStore=preview?null:a.getSharedPreferences("local_trip_estimate",Context.MODE_PRIVATE);
+        int w=preview?VehiclePreviewFrames.WIDTH_DP:a.getResources().getConfiguration().screenWidthDp;
+        int h=preview?VehiclePreviewFrames.HEIGHT_DP:a.getResources().getConfiguration().screenHeightDp;
         boolean wide=w>=700 && w>h;
         turnTextSize=wide&&h<430?31:37;
         scale=wide?Math.max(.72f,Math.min(1.27f,Math.min(w/1020f,h/580f))):1f;
@@ -117,7 +125,7 @@ final class DriveDashboard {
         headlines=new JordanNewsTicker(a,arabic);
         headlines.setPadding(dp(6),0,dp(8),0);
         newsBar.addView(headlines,new LinearLayout.LayoutParams(0,-1,1));
-        TextView source=text("الوكيل",13,TEAL,true);source.setContentDescription(JordanNewsFeed.SOURCE);
+        TextView source=text(preview?"مثال":"الوكيل",13,TEAL,true);source.setContentDescription(preview?"عنوان تجريبي":JordanNewsFeed.SOURCE);
         source.setGravity(Gravity.CENTER);source.setPadding(dp(8),0,dp(8),0);
         source.setBackground(panel(8,0xff163938,0xff102725,0xff2e4b4c));
         newsBar.addView(source,new LinearLayout.LayoutParams(-2,dp(30)));
@@ -127,7 +135,7 @@ final class DriveDashboard {
         sakinahVerse.setVisibility(View.GONE);
         headerContent.addView(sakinahVerse,new FrameLayout.LayoutParams(-1,-1));
         sakinah=new SakinahPanel(a,shell,root,this::showSakinahVerse);
-        news=new JordanNews(a,this::refreshHeader);
+        news=preview?null:new JordanNews(a,this::refreshHeader);
         LinearLayout batteryChip=row();
         batteryChip.setBackground(panel(8,0xff163232,0xff0a1a1b,0xff2e4b4c));
         batteryChip.setPadding(dp(8),0,dp(8),0);
@@ -150,7 +158,7 @@ final class DriveDashboard {
         rail.setPadding(dp(6),dp(8),dp(6),dp(8));
         if(wide)body.addView(rail,new LinearLayout.LayoutParams(dp(72),-1));
         else body.addView(rail,new LinearLayout.LayoutParams(-1,dp(74)));
-        railAction(rail,wide,"⌂","الرئيسية",true,()->{if(!wide)((ScrollView)body.getParent()).smoothScrollTo(0,0);else body.requestFocus();});
+        railAction(rail,wide,"⌂","الرئيسية",true,()->{if(preview)this.previewHome.run();else if(!wide)((ScrollView)body.getParent()).smoothScrollTo(0,0);else body.requestFocus();});
         railAction(rail,wide,"⌖","خرائط",false,this::navigation);
         railAction(rail,wide,"▦","التطبيقات",false,this::apps);
         railAction(rail,wide,"⚙","الاعدادات",false,setup);
@@ -232,9 +240,9 @@ final class DriveDashboard {
             catch(RuntimeException unavailable){Toast.makeText(a,"تعذر فتح تطبيق سكينة",Toast.LENGTH_SHORT).show();}
         });
         supportedApps.add("راديو السيارة FM",fm::hasSupportedLauncher,fm::openSupported);
-        TextView radio=button("راديو FM",fm::open,false);
+        TextView radio=button("راديو FM",()->{if(preview)previewNotice();else fm.open();},false);
         radio.setContentDescription("راديو السيارة FM، كبسة مطولة لتغيير التطبيق");
-        radio.setOnLongClickListener(v->{fm.change();return true;});
+        radio.setOnLongClickListener(v->{if(preview)previewNotice();else fm.change();return true;});
         LinearLayout.LayoutParams radioSize=new LinearLayout.LayoutParams(0,-1,1);
         radioSize.leftMargin=dp(3);radioSize.rightMargin=dp(3);
         quick.addView(radio,radioSize);
@@ -312,8 +320,10 @@ final class DriveDashboard {
                 CockpitMotion.reset(header,rail,scenic,center,right);travelPrayer.hide();
             }
         });
-        live=new DriveLiveContext(a,this::refreshLive);
-        live.start();refreshLive();news.start();
+        if(!preview){
+            live=new DriveLiveContext(a,this::refreshLive);
+            live.start();refreshLive();news.start();
+        }
         tick.run();
     }
 
@@ -352,7 +362,7 @@ final class DriveDashboard {
         pipEta.setText(eta);pipEta.setVisibility(eta.isEmpty()?View.GONE:View.VISIBLE);
     }
     void clearTrip(){trips.clear();tripVoice.clear();presentation.clear();spokenTurns.clear();speedHold.clear();arrivalCountdown.clear();arrivalLogged=false;renderSpeed();}
-    void close(){news.close();sakinah.close();spokenTurns.close();travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
+    void close(){if(news!=null)news.close();sakinah.close();spokenTurns.close();travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
         trips.lost();tripVoice.lost();spokenTurns.suspend();phoneOnline=false;requestSlot="";travelPrayer.hide();shortcuts.setVisibility(View.GONE);
         latest=new JSONObject();battery.setText("—%");batteryGlyph.update(-1,false);
@@ -375,6 +385,7 @@ final class DriveDashboard {
     }
 
     private void rememberArrival(boolean active,long wallTime){
+        if(preview)return;
         if(!active){arrivalLogged=false;return;}
         if(!arrivalLogged){
             arrivalLogged=true;savedFirstEta=savedLatestEta="";
@@ -444,6 +455,14 @@ final class DriveDashboard {
         if(!detail.contentEquals(tripDetail.getText()))tripDetail.setText(detail);
         tripDetail.setVisibility(detail.isEmpty()?View.GONE:View.VISIBLE);
     }
+    void previewContext(PrayerScene scene,String name,String time,String remaining,boolean verse){
+        if(!preview)return;
+        previewHeadlines=java.util.Arrays.asList("عنوان تجريبي: نشاطات ثقافية في عمان",
+            "عنوان تجريبي: فعاليات للشباب في المحافظات","عنوان تجريبي: افتتاح معرض للمنتجات المحلية");
+        weatherTitle.setText("18°  صافي");weatherDetail.setText("عمان · المحسوسة 16°");weatherGlyph.update(0,1);
+        prayerBackdrop.setScene(scene);prayerTitle.setText(name);prayerTime.setText(time);prayerDetail.setText(remaining);
+        showSakinahVerse(verse,verse?new SakinahTicker.Sample("112:1","قُلْ هُوَ اللَّهُ أَحَدٌ",950,6000,1f):null);
+    }
     private void refreshLive(){
         if(live==null)return;
         weatherTitle.setText(live.weatherTitle());weatherDetail.setText(live.weatherDetail());weatherGlyph.update(live.weatherCode(),live.weatherDay());
@@ -474,7 +493,7 @@ final class DriveDashboard {
         navTitle.setVisibility(navTitle.length()==0?View.GONE:View.VISIBLE);
         if(started){
             requestSlot="";
-            if(!inPip)travelPrayer.show();
+            if(!inPip&&!preview)travelPrayer.show();
         }
         if(!active)travelPrayer.hide();
         updateShortcuts(active);
@@ -485,7 +504,7 @@ final class DriveDashboard {
         renderArrival();
         if(TurnCue.arrivalOnly(detail))navDetail.setText("");
         else navDetail.setText(detail.isEmpty()?(active?"من خرائط Google":latest.optBoolean("navAccess")?"ابدأ رحلة في خرائط Google على الهاتف":"من Companion، فعل ارشادات الخرائط"):detail);
-        boolean voice=latest.optBoolean("voiceEnabled");
+        boolean voice=!preview&&latest.optBoolean("voiceEnabled");
         if(arrived){
             if(tripVoice.arrival(now))spokenTurns.arrived(voice);
         }else{
@@ -694,6 +713,7 @@ final class DriveDashboard {
         }
     }
     private void navigation(){
+        if(preview){previewNav.run();return;}
         CockpitMotion.show(new AlertDialog.Builder(a).setTitle("الملاحة من Google Maps").setMessage(navTitle.getText()+"\n"+navDetail.getText()).setPositiveButton("اغلاق",null));
     }
 
@@ -704,7 +724,7 @@ final class DriveDashboard {
         refreshHeader();
     }
     private void refreshHeader(){
-        java.util.List<String> items=news.visible();
+        java.util.List<String> items=preview?previewHeadlines:news.visible();
         DriveHeaderMode mode=DriveHeaderMode.choose(sakinahPlaying,!items.isEmpty());
         headlines.headlines(items);
         visibility(newsBar,mode==DriveHeaderMode.NEWS);
@@ -719,7 +739,14 @@ final class DriveDashboard {
         try{return a.getPackageManager().getLaunchIntentForPackage("com.baselghanem.sakinah");}
         catch(RuntimeException unavailable){return null;}
     }
+    private void previewNotice(){Toast.makeText(a,"هيدي معاينة، ما بتغير شي بالهاتف او السيارة",Toast.LENGTH_SHORT).show();}
     private void apps(){
+        if(preview){
+            new AlertDialog.Builder(a).setTitle("التطبيقات المدعومة")
+                .setMessage("سكينة · راديو FM\nظهور التطبيقات الفعلية بيعتمد على شاشة السيارة.")
+                .setPositiveButton("اغلاق",null).show();
+            return;
+        }
         java.util.List<SupportedApps.Entry> available=supportedApps.available();
         if(available.isEmpty()){
             CockpitMotion.show(new AlertDialog.Builder(a).setTitle("التطبيقات المدعومة")
@@ -739,6 +766,7 @@ final class DriveDashboard {
         Toast.makeText(a,message,Toast.LENGTH_SHORT).show();
     }
     private void volume(int direction){
+        if(preview){previewNotice();return;}
         AudioManager am=(AudioManager)a.getSystemService(Context.AUDIO_SERVICE);
         if(am==null)return;
         final int stream=AudioManager.STREAM_MUSIC;

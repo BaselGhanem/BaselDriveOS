@@ -6,9 +6,9 @@
     "sha256": "af2ffb4c0b5484793979ae64ee90d51bb6eac313309696fbed2d00fdf90d11a7"
   },
   "companion": {
-    "path": "downloads/0.5.9-test/BaselDriveOS-Companion.apk",
-    "versionCode": 14,
-    "versionName": "0.5.9-test",
-    "sha256": "7b80f5675e569f24825b20a58b125afc68090519f76a9c5a662aa24b8b340d06"
+    "path": "downloads/0.5.10-test/BaselDriveOS-Companion.apk",
+    "versionCode": 15,
+    "versionName": "0.5.10-test",
+    "sha256": "a751c8c92df8513ae91731689a51edf1abf83b41f5f7c6acaca8ac58fa8253f6"
   }
 }

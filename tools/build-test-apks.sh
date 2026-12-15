@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 : "${BUILD_TOOLS:?}" "${ANDROID_JAR:?}" "${ZXING_JAR:?}" "${KEYSTORE:?}" "${KEYSTORE_PASSWORD:?}"
 w="$(mktemp -d)";trap 'rm -rf "$w"' EXIT
 for flavor in "${@:-automotive}"; do
- iscar=false;name="BASEL DRIVE Companion";label=Companion;version=0.5.9-test;code=14
+ iscar=false;name="BASEL DRIVE Companion";label=Companion;version=0.5.10-test;code=15
  if [[ "$flavor" == automotive ]]; then iscar=true;name='BASEL DRIVE OS';label=Automotive;version=0.5.21-test;code=37; fi
  out="downloads/$version";mkdir -p "$out"
  q="$w/$flavor";mkdir -p "$q/classes" "$q/dex" "$q/res/values"
@@ -36,7 +36,7 @@ for flavor in "${@:-automotive}"; do
    echo "Unexpected phone permission or service in automotive package" >&2; exit 1
   fi
  else
-  classes+=(CompanionSync MapsNavigation DestinationLaunchActivity)
+  classes+=(CompanionSync MapsNavigation DestinationLaunchActivity VehiclePreviewActivity)
  fi
  for clazz in "${classes[@]}"; do
   grep -Fq '="com.baselghanem.driveos.'"$clazz"'"' "$q/manifest.txt"

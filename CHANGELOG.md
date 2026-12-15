@@ -1,3 +1,8 @@
+## 0.5.10-test - Companion
+- A dedicated Car Screen Preview button opens a landscape cockpit demo without a vehicle, network, location or pairing.
+- Reuses the native 0.5.21 car dashboard and settings; inspect the home screen, animated turns with a sample ETA and delay, silent Sakinah text, and settings tabs. Values and headlines are explicitly fictional, and car actions are simulated or disabled.
+- Verified signed phone build plus fixture and regression tests. The 0.5.21 automotive download is unchanged.
+
 ## 0.5.21-test - Car
 - The shared top strip shows the latest Jordan headlines from Alwakeel's public RSS (local news, parliament, and local economy), ordered as published and refreshed every 15 minutes. Cached headlines are used for at most six hours.
 - Arabic headlines rotate and move gently if wider than the available space; reduce motion disables panning. Removed the live-sync chip to give the strip more room.
