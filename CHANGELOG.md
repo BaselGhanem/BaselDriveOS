@@ -1,3 +1,9 @@
+## 0.5.17-test - Car
+- Redesigned car connection settings with distinct hotspot and QR panels, large controls and live connection state.
+- Drive OS dashboard controls are inaccessible until a verified Companion packet arrives; disconnect returns the full app to the link popup or the active pairing page. Android Back/exit and Wi-Fi settings remain available.
+- Saved pairing and the transport are unchanged. Resetting a saved pairing now asks first. Companion build is unchanged.
+- Locally built and signed against SDK 35. Physical head-unit layout and pairing must be checked while parked.
+
 ## 0.5.16-test - Car
 - Brief subtle arrow accent on maneuver changes only; no animation cycle and no PiP animation.
 

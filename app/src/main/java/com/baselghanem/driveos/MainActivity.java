@@ -53,6 +53,9 @@ public class MainActivity extends Activity {
     private DriveDashboard dashboard;
     private CompanionDashboard companion;
     private ScrollView setupView;
+    private CarSettingsView carSettings;
+    private FrameLayout carRoot;
+    private boolean carSetupVisible;
     private volatile boolean linked;
     private volatile SSLSocket connection;
     private volatile boolean prepared, serverRunning;
@@ -76,8 +79,8 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
-        if(BuildConfig.IS_CAR)applyCarImmersive();
-        else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        if(BuildConfig.IS_CAR){applyCarImmersive();initCar();return;}
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         LinearLayout layout=new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(dp(24),dp(20),dp(24),dp(20));
@@ -147,14 +150,50 @@ public class MainActivity extends Activity {
         });
         connect.setOnClickListener(v->{if(checkSelfPermission(android.Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.CAMERA},22);else startScanner();});
         stop.setOnClickListener(v->{disconnect();showHome();});
-        if(BuildConfig.IS_CAR){
-          dashboard=new DriveDashboard(this,()->showSetup(),()->updater.resumeInstall(),()->Toast.makeText(this,linked?"شغل الملاحة في خرائط Google على الهاتف لتصل الارشادات الى الشاشة":"اربط الهاتف اولا",Toast.LENGTH_LONG).show(),()->disconnect(),this::requestPhoneNavigation);
-          setContentView(dashboard.view());dashboard.offline("بانتظار الاقتران");if(carPrefs().contains("token"))startServer();
-        }else{
-          companion=new CompanionDashboard(this,()->{setContentView(setupView);},()->requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},21),()->diagnostics.performClick(),()->updater.resumeInstall(),()->disconnect(),this::mapsAccess,()->PhoneDestinations.settings(this));
-          setContentView(companion.view());
-          phoneStatus();
-        }
+        companion=new CompanionDashboard(this,()->{setContentView(setupView);},()->requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},21),()->diagnostics.performClick(),()->updater.resumeInstall(),()->disconnect(),this::mapsAccess,()->PhoneDestinations.settings(this));
+        setContentView(companion.view());
+        phoneStatus();
+    }
+    private void initCar(){
+        updater=new AppUpdater(this);
+        carSettings=new CarSettingsView(this,this::openWifi,this::showSetup,this::finish);
+        setupView=carSettings.root;
+        host=carSettings.qrButton;status=carSettings.status;qr=carSettings.qr;
+        host.setOnClickListener(v->{
+            if(linked||carPrefs().contains("token")){
+                new android.app.AlertDialog.Builder(this).setTitle("اقتران جديد؟")
+                    .setMessage("هالخطوة بتلغي ربط الهاتف الحالي. اذا الاتصال بس انقطع، جرب ترجع على نفس الـHotspot اول.")
+                    .setNegativeButton("الغاء",null).setPositiveButton("اعرض رمز جديد",(dialog,which)->restartPairing()).show();
+            }else restartPairing();
+        });
+        carSettings.reconnect.setOnClickListener(v->{if(!serverRunning)startServer();else show("افتح Companion على الهاتف وتأكد ان الشاشة على نفس شبكة الـHotspot.");});
+        carSettings.back.setOnClickListener(v->showHome());
+        carSettings.stop.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("قطع الربط")
+            .setMessage("للاستخدام من جديد، لازم تربط الهاتف بشاشة السيارة.")
+            .setNegativeButton("الغاء",null).setPositiveButton("قطع الربط",(dialog,which)->{disconnect();showHome();}).show());
+        carSettings.diagnostics.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("تشخيص الجهاز")
+            .setMessage(Diagnostics.report(this)).setPositiveButton("اغلاق",null)
+            .setNeutralButton("مشاركة التقرير",(d,w)->startActivity(Diagnostics.shareIntent(this))).show());
+        carSettings.update.setText("فحص التحديثات • "+BuildConfig.VERSION_NAME);
+        carSettings.update.setOnClickListener(v->updater.resumeInstall());
+        dashboard=new DriveDashboard(this,this::showSetup,()->updater.resumeInstall(),()->Toast.makeText(this,"شغل الملاحة في خرائط Google على الهاتف لتصل الارشادات الى الشاشة",Toast.LENGTH_LONG).show(),this::disconnect,this::requestPhoneNavigation);
+        carRoot=new FrameLayout(this);
+        carRoot.addView(dashboard.view(),new FrameLayout.LayoutParams(-1,-1));
+        carRoot.addView(carSettings.gate,new FrameLayout.LayoutParams(-1,-1));
+        dashboard.offline("بانتظار الاقتران");
+        showDash();
+        updater.check(false);
+        if(carPrefs().contains("token"))startServer();
+    }
+    private void openWifi(){
+        try{startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS));}
+        catch(ActivityNotFoundException e){show("افتح اعدادات Wi-Fi من نظام الشاشة ووصلها على شبكة الهاتف.");}
+    }
+    private void restartPairing(){
+        clearCarPairing();disconnected();
+        qr.setImageDrawable(null);qr.setVisibility(View.GONE);host.setEnabled(false);
+        try{if(connection!=null)connection.close();if(listener!=null)listener.close();}catch(IOException ignored){}
+        startServer();
     }
     private void mapsAccess(){
           android.content.SharedPreferences prefs=getSharedPreferences("drive_options",0);
@@ -167,17 +206,68 @@ public class MainActivity extends Activity {
                     catch(ActivityNotFoundException ignored){show("اعدادات وصول الاشعارات غير متاحة");}
                 }).setNegativeButton(on?"ايقاف المزامنة":"الغاء",(d,w)->{if(on)prefs.edit().putBoolean("maps_navigation",false).apply();}).show();
     }
-    private void showHome(){releaseCamera();scanning=false;scanPanel.setVisibility(View.GONE);connect.setEnabled(true);View target=BuildConfig.IS_CAR?dashboard.view():companion.view();if(target.getParent()==null)setContentView(target);}
-    @Override public void onBackPressed(){if(dashboard!=null&&dashboard.closeSakinah())return;if(setupView.getParent()!=null){showHome();return;}super.onBackPressed();}
-    private void showSetup(){if(BuildConfig.IS_CAR){setContentView(setupView);setupView.post(()->CockpitMotion.enter(setupView,8,0));}}
-    private void showDash(){if(dashboard!=null){if(dashboard.view().getParent()==null)setContentView(dashboard.view());}}
-    private void receive(JSONObject d){linked=true;runOnUiThread(()->{if(!closed&&dashboard!=null){dashboard.data(d);if(qr.getVisibility()==View.VISIBLE)showDash();}});}
-    private void disconnected(){navPrompt.set(null);linked=false;runOnUiThread(()->{if(!closed&&dashboard!=null)dashboard.offline("بانتظار الاتصال");});}
+    private void showHome(){
+        if(BuildConfig.IS_CAR){showDash();return;}
+        releaseCamera();scanning=false;scanPanel.setVisibility(View.GONE);connect.setEnabled(true);
+        if(companion.view().getParent()==null)setContentView(companion.view());
+    }
+    @Override public void onBackPressed(){
+        if(BuildConfig.IS_CAR){
+            if(carSetupVisible){showDash();return;}
+            if(linked&&dashboard!=null&&dashboard.closeSakinah())return;
+            // The popup blocks the application, not Android's exit/back controls.
+            super.onBackPressed();return;
+        }
+        if(setupView.getParent()!=null){showHome();return;}super.onBackPressed();
+    }
+    private void showSetup(){
+        if(!BuildConfig.IS_CAR||isFinishing())return;
+        carSetupVisible=true;setContentView(setupView);refreshCarGate();
+        setupView.post(()->CockpitMotion.enter(setupView,8,0));
+    }
+    private void showDash(){
+        if(carRoot==null||isFinishing())return;
+        carSetupVisible=false;
+        if(carRoot.getParent()==null)setContentView(carRoot);
+        refreshCarGate();
+    }
+    private void refreshCarGate(){
+        if(carSettings==null||dashboard==null||closed)return;
+        boolean pip=dashboard.inNavigationPip();
+        CarLinkGate.Screen view=CarLinkGate.screen(linked,carSetupVisible,pip);
+        boolean blocked=view==CarLinkGate.Screen.LINK_POPUP;
+        carSettings.gate.setVisibility(blocked?View.VISIBLE:View.GONE);
+        dashboard.view().setVisibility(blocked?View.INVISIBLE:View.VISIBLE);
+        dashboard.view().setImportantForAccessibility(blocked?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        carSettings.connection(linked,carPrefs().contains("token"));
+    }
+    private void receive(JSONObject d,int epoch){
+        synchronized(pairingLock){
+            if(closed||epoch!=pairEpoch)return;
+            linked=true;
+        }
+        runOnUiThread(()->{
+            if(closed||dashboard==null||epoch!=pairEpoch||!linked)return;
+            dashboard.data(d);
+            if(carSetupVisible&&qr.getVisibility()==View.VISIBLE)showDash();
+            else refreshCarGate();
+        });
+    }
+    private void disconnected(){
+        navPrompt.set(null);linked=false;
+        runOnUiThread(()->{
+            if(closed||dashboard==null||linked)return;
+            dashboard.offline("بانتظار الاتصال");dashboard.closeSakinah();
+            if(carPrefs().contains("token"))carSettings.message("بانتظار رجوع اتصال Companion على نفس الشبكة.");
+            refreshCarGate();
+        });
+    }
     private android.content.SharedPreferences carPrefs(){return getSharedPreferences("drive_car_pairing",0);}
     private void clearCarPairing(){
         if(dashboard!=null)dashboard.clearTrip();
         synchronized(pairingLock){
             pairEpoch++;
+            linked=false;
             carPrefs().edit().remove("token").commit();
             new android.util.AtomicFile(new File(getNoBackupFilesDir(),"drive-identity")).delete();
             new VoiceGuide(this).clear();
@@ -210,7 +300,7 @@ public class MainActivity extends Activity {
     private GradientDrawable shape(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
     private TextView label(String value,int size,int color){TextView t=new TextView(this);t.setText(value);t.setTextSize(TypedValue.COMPLEX_UNIT_SP,size);t.setTextColor(color);t.setPadding(0,dp(5),0,dp(6));if(size>=19)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     private Button action(String value,boolean primary){Button b=new Button(this);b.setText(value);b.setTextColor(0xfff4fbfa);b.setTextSize(17);b.setAllCaps(false);b.setMinHeight(dp(52));b.setBackground(shape(primary?0xff087e80:0xff263640,12));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(9);b.setLayoutParams(p);return b;}
-    private void show(String s){runOnUiThread(()->{if(!closed){status.setText(s);if(companion!=null)companion.status(s,linked);}});}
+    private void show(String s){runOnUiThread(()->{if(!closed){if(carSettings!=null)carSettings.message(s);else status.setText(s);if(companion!=null)companion.status(s,linked);}});}
     private static String hex(byte[] b){StringBuilder s=new StringBuilder(); for(byte x:b)s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
     static String pin(X509Certificate c)throws Exception{return hex(MessageDigest.getInstance("SHA-256").digest(c.getEncoded()));}
     private String ip()throws Exception{
@@ -248,7 +338,7 @@ public class MainActivity extends Activity {
         if(closed||epoch!=pairEpoch){listener.close();return;}
         if(!paired){
           String code=address+":"+pin(identity.certificate)+":"+token;
-          showQr(code);show("امسح الرمز من هاتفك خلال دقيقتين");
+          showQr(code,epoch);show("امسح الرمز من هاتفك خلال دقيقتين");
         }else{show("بانتظار اتصال الهاتف تلقائيا");}
         try{discovery=PairDiscovery.responder(()->!closed&&epoch==pairEpoch?carPrefs().getString("token",null):null);}
         catch(IOException ignored){/* Saved IPv4 over TLS still works. */}
@@ -279,7 +369,7 @@ public class MainActivity extends Activity {
                 voiceReply=voices.acceptSnapshot(data);
               }
               data.remove("voiceClip");data.remove("voiceSlot");
-              receive(data);show("✓ تم الاتصال المشفر");
+              receive(data,epoch);show("متصل بهاتفك");
               runOnUiThread(()->{qr.setImageDrawable(null);qr.setVisibility(View.GONE);});
               String cmd=navPrompt.getAndSet(null);
               boolean eligible=cmd!=null&&data.optBoolean("destProtocol")&&data.optBoolean("navAccess")&&
@@ -299,17 +389,17 @@ public class MainActivity extends Activity {
         }
         try{if(listener!=null)listener.close();}catch(Exception ignored){}
         serverRunning=false;
-        runOnUiThread(()->{if(!closed){host.setEnabled(true);host.setText("عرض رمز QR");connect.setEnabled(true);qr.setImageDrawable(null);qr.setVisibility(View.GONE);
+        runOnUiThread(()->{if(!closed){host.setEnabled(true);host.setText("عرض رمز QR");if(connect!=null)connect.setEnabled(true);qr.setImageDrawable(null);qr.setVisibility(View.GONE);
           if(carPrefs().contains("token"))getWindow().getDecorView().postDelayed(()->{if(!serverRunning&&carPrefs().contains("token"))startServer();},3000);
         }});
       }
     }
-    private void showQr(String code)throws Exception{
+    private void showQr(String code,int epoch)throws Exception{
       final int side=768;
       BitMatrix matrix=new MultiFormatWriter().encode(code,BarcodeFormat.QR_CODE,side,side);
       int[] pixels=new int[side*side];for(int y=0;y<side;y++)for(int x=0;x<side;x++)pixels[y*side+x]=matrix.get(x,y)?0xff000000:0xffffffff;
       Bitmap bitmap=Bitmap.createBitmap(pixels,side,side,Bitmap.Config.ARGB_8888);
-      runOnUiThread(()->{if(!closed){qr.setImageBitmap(bitmap);qr.setVisibility(View.VISIBLE);}});
+      runOnUiThread(()->{if(!closed&&epoch==pairEpoch&&!linked){qr.setImageBitmap(bitmap);qr.setVisibility(View.VISIBLE);}});
     }
     private void startScanner(){scanning=true;connect.setEnabled(false);scanPanel.setVisibility(View.VISIBLE);show("وجه كاميرا الهاتف نحو رمز QR على شاشة السيارة");if(preview.getHolder().getSurface().isValid())openCamera(preview.getHolder());}
     private void openCamera(SurfaceHolder holder){
@@ -335,7 +425,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onUserLeaveHint(){
         super.onUserLeaveHint();
-        if(!BuildConfig.IS_CAR || android.os.Build.VERSION.SDK_INT<26 || dashboard==null || !dashboard.canEnterNavigationPip() || !getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))return;
+        if(!BuildConfig.IS_CAR || android.os.Build.VERSION.SDK_INT<26 || dashboard==null || !CarLinkGate.permitsDashboard(linked,carSetupVisible,dashboard.inNavigationPip()) || !dashboard.canEnterNavigationPip() || !getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))return;
         if(setupView.getParent()!=null)return;
         enterNavigationPip();
     }
@@ -350,6 +440,7 @@ public class MainActivity extends Activity {
         if(!BuildConfig.IS_CAR||dashboard==null)return;
         dashboard.navigationPip(inPip);
         if(!inPip)applyCarImmersive();
+        refreshCarGate();
     }
     private void applyCarImmersive(){
         if(dashboard!=null&&dashboard.inNavigationPip())return;
@@ -372,7 +463,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
-        if(BuildConfig.IS_CAR)applyCarImmersive();
+        if(BuildConfig.IS_CAR){applyCarImmersive();refreshCarGate();}
         if(!BuildConfig.IS_CAR){
             PhoneDestinations.visible(this);
             IntentFilter filter=new IntentFilter(CompanionSync.STATUS);

@@ -35,3 +35,9 @@ Build: both flavors compiled with Android SDK 35, ECJ, D8 and stable test signin
 While parked, update both APKs over existing installations. Pair once, enable precise location and the two optional sharing switches in Companion, start navigation in Google Maps on the phone, lock phone, then verify car battery/location/notification text continue changing. Toggle hotspot off/on and reopen both apps; verify reconnect with the same endpoint. Observe weather and prayer cards, app inventory, stale GPS labels and disconnect. No full map or remote app launching claimed.
 
 0.4.2-test: standalone TurnCue fixtures passed (Arabic and English turns, distance, straight, U-turn, unknown commands, destination text, contradictory commands). Both API 35 APKs compiled and their signatures matched both respective 0.4.1 packages. The prior notification text path was confirmed by Basel on his physical phone and head unit. The new arrow layout and regular notification wording still need a parked hardware test.
+
+### 0.5.17-test parked acceptance
+- Open the car APK without Companion: only the app link popup and its setup/exit controls should be available.
+- Open connection settings, connect to the hotspot and scan a new QR while parked. After a valid packet the dashboard should unlock and the QR should disappear.
+- Toggle the hotspot off and back on. Drive OS should lock after it detects a real link loss, then unlock on the saved session without requiring a reset. Android Back/home must still work.
+- Pairing/settings are not presented inside the navigation PiP window; no PiP can be started from a disconnected dashboard.
