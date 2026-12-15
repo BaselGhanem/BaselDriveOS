@@ -20,7 +20,7 @@ final class ArrivalCountdown {
         if(byClock>=0){
             currentEtaMinute=(hour*60+minute+byClock)%1440;
             if(firstEtaMinute<0){firstEtaMinute=currentEtaMinute;firstEta=eta;}
-        }else if(eta.isEmpty())currentEtaMinute=-1;
+        }else currentEtaMinute=-1;
         // Repeated snapshots do not restart the timer. If the absolute ETA changes
         // but the duration field still disagrees, show the newly reported ETA.
         String next=eta+"/"+explicit;
@@ -54,14 +54,14 @@ final class ArrivalCountdown {
         String note=estimateNote(now);
         if(arrival.isEmpty())return note;
         String delta=deltaDetail();
-        return arrival+" · "+note+(delta.isEmpty()?"":"\n"+delta);
+        return arrival+(note.isEmpty()?"":" · "+note)+(delta.isEmpty()?"":"\n"+delta);
     }
     String initialEstimate(){return firstEta;}
     String currentEstimate(){return eta;}
     String estimateNote(long now){
         if(!active)return "ابدأ رحلة على الهاتف";
         int left=seconds(now);
-        return left==0?"بانتظار تحديث الخرائط":left>0?"وقت تقديري":"بانتظار وقت الوصول";
+        return left==0?"بانتظار تحديث الخرائط":left>0?"":"بانتظار وقت الوصول";
     }
     int estimateDifference(){
         if(firstEtaMinute<0||currentEtaMinute<0)return Integer.MIN_VALUE;
@@ -70,11 +70,11 @@ final class ArrivalCountdown {
         if(difference<-720)difference+=1440;
         return difference;
     }
+    boolean hasEstimateChange(){int value=estimateDifference();return value!=Integer.MIN_VALUE&&value!=0;}
     String deltaDetail(){
         int difference=estimateDifference();
-        if(difference==Integer.MIN_VALUE)return "";
-        return "اول تقدير "+firstEta+" · "+(difference==0?"بلا فرق":
-            (difference>0?"تأخير ":"ابكر بـ")+Math.abs(difference)+" د");
+        if(!hasEstimateChange())return "";
+        return "اول تقدير "+firstEta+" · "+(difference>0?"تأخير ":"ابكر بـ")+Math.abs(difference)+" د";
     }
     void pause(){deadline=-1;key="";eta="";currentEtaMinute=-1;}
     void clear(){active=false;pause();firstEta="";firstEtaMinute=-1;}

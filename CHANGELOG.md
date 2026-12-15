@@ -1,3 +1,10 @@
+## 0.5.18-test - Car
+- Enlarged current and initial arrival estimates. The entire difference tile is hidden until the ETA changes. Removed the secondary estimate caption and day/night heading.
+- Larger unframed rotating encouragement; expanded local clock, date and weather typography.
+- Five distinct scenes follow the next prayer, with name, time and a compact remaining-time line. No changes to prayer calculation, pairing, Companion or navigation cues.
+- Oversized transparent speed counter in both dashboard and navigation; a brief slide on changed live readings, with still zero and clear stale/unknown states.
+- Signed automotive build and 14 JVM suites checked. Physical display should be checked while parked.
+
 ## 0.5.17-test - Car
 - Redesigned car connection settings with distinct hotspot and QR panels, large controls and live connection state.
 - Drive OS dashboard controls are inaccessible until a verified Companion packet arrives; disconnect returns the full app to the link popup or the active pairing page. Android Back/exit and Wi-Fi settings remain available.

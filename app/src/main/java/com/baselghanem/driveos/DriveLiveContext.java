@@ -87,18 +87,20 @@ final class DriveLiveContext {
                 + (ageMinutes >= 30 ? " · " + clock(weather.observed) : "");
     }
 
-    String prayerTitle() {
-        Prayer next = nextPrayer(System.currentTimeMillis());
-        return next == null ? "الصلاة القادمة" : next.name + " · " + clock(next.at);
+    static final class PrayerDisplay {
+        final PrayerScene scene;
+        final String name,time,detail;
+        PrayerDisplay(PrayerScene scene,String name,String time,String detail){
+            this.scene=scene;this.name=name;this.time=time;this.detail=detail;
+        }
     }
-
-    String prayerDetail() {
-        long now = System.currentTimeMillis();
-        Prayer next = nextPrayer(now);
-        if (next == null) return "تعذر حساب المواقيت";
-        long left = (next.at - now + MINUTE - 1) / MINUTE;
-        return (hasFix ? "تقريبي" : "عمان · تقريبي") + " · باقي "
-                + (left >= 60 ? left / 60 + " س " : "") + left % 60 + " د";
+    PrayerDisplay prayerDisplay(long now) {
+        Prayer next=nextPrayer(now);
+        if(next==null)return new PrayerDisplay(PrayerScene.UNKNOWN,"—","","تعذر حساب المواقيت");
+        long left=(next.at-now+MINUTE-1)/MINUTE;
+        String remaining="باقي "+(left>=60?left/60+" س ":"")+left%60+" د";
+        return new PrayerDisplay(PrayerScene.fromSlot(next.slot),NAMES[next.slot],clock(next.at),
+                remaining+(hasFix?" · تقريبي":" · عمان تقريبي"));
     }
 
     private boolean weatherUsable() {
@@ -119,7 +121,7 @@ final class DriveLiveContext {
             Prayer next = null;
             long[] slots = prayerTimes(day, latitude, longitude);
             for (int p = 0; p < slots.length; p++) {
-                if (slots[p] > now && (next == null || slots[p] < next.at)) next = new Prayer(NAMES[p], slots[p]);
+                if (slots[p] > now && (next == null || slots[p] < next.at)) next = new Prayer(p, slots[p]);
             }
             if (next != null) return next;
         }
@@ -260,9 +262,9 @@ final class DriveLiveContext {
     }
 
     private static final class Prayer {
-        final String name;
+        final int slot;
         final long at;
-        Prayer(String name, long at) { this.name = name; this.at = at; }
+        Prayer(int slot,long at){this.slot=slot;this.at=at;}
     }
 }
 

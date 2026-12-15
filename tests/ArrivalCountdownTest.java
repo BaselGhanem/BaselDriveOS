@@ -25,7 +25,20 @@ public final class ArrivalCountdownTest {
         if(a.estimateDifference()!=-3||!a.deltaDetail().contains("ابكر بـ3 د"))throw new AssertionError("keep original after reconnect");
         a.sync(false,new TurnCue.Trip("",""),17,7,0,760000);
         a.sync(true,new TurnCue.Trip("5:25 pm","18 min"),17,7,0,760000);
-        if(!a.deltaDetail().contains("بلا فرق"))throw new AssertionError("new trip has new baseline");
+        if(a.hasEstimateChange()||!a.deltaDetail().isEmpty())throw new AssertionError("hide equal ETA");
+        if(!a.estimateNote(760000).isEmpty())throw new AssertionError("no estimate caption for a running timer");
+        a.sync(true,new TurnCue.Trip("","18 min"),17,7,0,760000);
+        if(a.hasEstimateChange())throw new AssertionError("hide difference if latest ETA is absent");
+        a.sync(true,new TurnCue.Trip("5:30 pm",""),17,7,0,760000);
+        if(!a.hasEstimateChange()||a.estimateDifference()!=5)throw new AssertionError("show delta when ETA returns");
+        a.sync(true,new TurnCue.Trip("5:25 pm",""),17,7,0,760000);
+        if(a.hasEstimateChange())throw new AssertionError("hide delta again when ETA returns to baseline");
+        a.clear();
+        a.sync(true,new TurnCue.Trip("11:59 pm",""),23,55,0,1000);
+        a.sync(true,new TurnCue.Trip("12:04 am",""),23,56,0,61000);
+        if(a.estimateDifference()!=5)throw new AssertionError("small ETA change across midnight");
+        a.pause();
+        if(a.hasEstimateChange())throw new AssertionError("no delta on disconnect");
         System.out.println("PASS: countdown ticks, repeat does not reset, ETA fallback, midnight, no false arrival");
     }
 }
