@@ -13,7 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -22,11 +22,11 @@ final class SakinahPanel {
     private final Activity activity;
     private final FrameLayout shell;
     private final View dashboard;
-    private final Consumer<SakinahTicker.Sample> verseSink;
+    private final BiConsumer<Boolean,SakinahTicker.Sample> verseSink;
     private WebView player;
     private LinearLayout panel;
     private String script;
-    private boolean hadVerse;
+    private boolean hadVerse, playback;
     private boolean showing, pending, destroyed;
     private long previousPoll, pollGeneration;
     private final android.os.Handler timer = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -41,17 +41,17 @@ final class SakinahPanel {
                 active.evaluateJavascript(script, result -> {
                     if (destroyed || player != active || generation != pollGeneration) return;
                     pending = false;
-                    setVerse(allowed(active.getUrl()) ? decode(result) : null);
+                    if(allowed(active.getUrl()))decode(result);else setPlayback(false,null);
                 });
             } else if (!allowed(player.getUrl()) || android.os.SystemClock.elapsedRealtime() - previousPoll > 1800) {
                 pending=false;pollGeneration++;
-                setVerse(null);
+                setPlayback(allowed(player.getUrl())&&playback,null);
             }
             timer.postDelayed(this, 200);
         }
     };
 
-    SakinahPanel(Activity activity, FrameLayout shell, View dashboard, Consumer<SakinahTicker.Sample> verseSink) {
+    SakinahPanel(Activity activity, FrameLayout shell, View dashboard, BiConsumer<Boolean,SakinahTicker.Sample> verseSink) {
         this.activity=activity; this.shell=shell; this.dashboard=dashboard; this.verseSink=verseSink;
     }
     private int dp(int x) { return Math.round(x * activity.getResources().getDisplayMetrics().density); }
@@ -61,24 +61,30 @@ final class SakinahPanel {
         return "https".equals(u.getScheme()) && "baselghanem.github.io".equals(u.getEncodedAuthority()) &&
             ("/Quran/".equals(u.getEncodedPath()) || "/Quran/index.html".equals(u.getEncodedPath()));
     }
-    private SakinahTicker.Sample decode(String result) {
-        if (result == null || result.length() > 24000) return null;
+    private void decode(String result) {
+        boolean playing=false;
+        SakinahTicker.Sample verse=null;
         try {
-            Object value = new JSONArray("[" + result + "]").get(0);
-            if (!(value instanceof String) || ((String)value).isEmpty()) return null;
-            JSONObject data=new JSONObject((String)value);
-            String key=data.getString("key"), text=data.getString("text");
-            long elapsed=data.getLong("elapsed"), duration=data.getLong("duration");
-            double rate=data.getDouble("rate");
-            if (!key.matches("[0-9]{1,3}:[0-9]{1,3}") || text.isEmpty() || text.length()>2000 ||
-                elapsed<0 || duration<=0 || duration>1800000 || elapsed>=duration || !(rate>0 && rate<=4)) return null;
-            return new SakinahTicker.Sample(key,text,elapsed,duration,(float)rate);
-        } catch (Exception ignored) { return null; }
+            if(result!=null&&result.length()<=24000){
+                Object value=new JSONArray("["+result+"]").get(0);
+                if(value instanceof String&&!((String)value).isEmpty()){
+                    JSONObject data=new JSONObject((String)value);
+                    playing=data.optBoolean("playing");
+                    String key=data.optString("key"),text=data.optString("text");
+                    long elapsed=data.optLong("elapsed",-1),duration=data.optLong("duration",0);
+                    double rate=data.optDouble("rate",0);
+                    if(playing&&key.matches("[0-9]{1,3}:[0-9]{1,3}")&&!text.isEmpty()&&text.length()<=2000&&
+                       elapsed>=0&&duration>0&&duration<=1800000&&elapsed<duration&&rate>0&&rate<=4)
+                        verse=new SakinahTicker.Sample(key,text,elapsed,duration,(float)rate);
+                }
+            }
+        }catch(Exception ignored){}
+        setPlayback(playing,verse);
     }
-    private void setVerse(SakinahTicker.Sample verse) {
-        if (verse==null && !hadVerse) return;
-        hadVerse=verse!=null;
-        verseSink.accept(verse);
+    private void setPlayback(boolean playing,SakinahTicker.Sample verse) {
+        if(playback==playing&&verse==null&&!hadVerse)return;
+        playback=playing;hadVerse=verse!=null;
+        verseSink.accept(playing,verse);
     }
     boolean open() {
         if (destroyed) return false;
@@ -143,7 +149,7 @@ final class SakinahPanel {
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, String url) { return !allowed(url); }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
-                setVerse(null);
+                setPlayback(false,null);
                 if (!allowed(url)) view.stopLoading();
             }
             @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
@@ -162,7 +168,7 @@ final class SakinahPanel {
         if (panel != null) shell.removeView(panel);
         if (player != null) { panel.removeView(player); player.destroy(); }
         panel=null; player=null; pending=false;
-        setVerse(null);
+        setPlayback(false,null);
     }
     void close() { destroyed=true;disposePlayer(); }
 }

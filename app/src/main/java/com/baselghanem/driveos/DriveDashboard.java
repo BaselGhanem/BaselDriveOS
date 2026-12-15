@@ -25,7 +25,11 @@ final class DriveDashboard {
     private final SakinahPanel sakinah;
     private final SakinahTicker sakinahVerse;
     private final TextView brand;
-    private final boolean wideHeader;
+    private final JordanNews news;
+    private final JordanNewsTicker headlines;
+    private final LinearLayout newsBar;
+    private final FrameLayout headerContent;
+    private boolean sakinahPlaying;
     private final LinearLayout pipCard;
     private final TurnArrow pipArrow;
     private final TextView pipTitle,pipDistance,pipEta;
@@ -46,7 +50,7 @@ final class DriveDashboard {
     private final TextView cueText,cueDistance,cueNext,cueWait,gpsSource;
     private final SpeedCounterView cueSpeedometer;
     private TurnCue.Direction previousDirection;
-    private TextView clock,date,battery,state,tripTitle,tripDetail,weatherTitle,weatherDetail,prayerTitle,prayerDetail,navTitle,navDetail;
+    private TextView clock,date,battery,tripTitle,tripDetail,weatherTitle,weatherDetail,prayerTitle,prayerDetail,navTitle,navDetail;
     private final TextView expectedEta,initialEta,etaChange,encouragement,prayerTime;
     private final View etaChangeCell;
     private final PrayerBackdrop prayerBackdrop;
@@ -103,20 +107,27 @@ final class DriveDashboard {
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff132b33,0xff09151c,0xff071014}));
         LinearLayout header=row();
         header.setPadding(dp(6),0,dp(6),0);
-        wideHeader=w>=600 && w>h;
+        headerContent=new FrameLayout(a);
+        header.addView(headerContent,new LinearLayout.LayoutParams(0,dp(46),1));
         brand=text("BASEL  /  DRIVE OS",20,WHITE,true);
-        brand.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
-        brand.setLetterSpacing(.10f);
-        header.addView(brand,new LinearLayout.LayoutParams(0,dp(46),1));
-        sakinahVerse=new SakinahTicker(a);
-        sakinahVerse.setPadding(dp(12),0,dp(12),0);
+        brand.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);brand.setLetterSpacing(.10f);
+        headerContent.addView(brand,new FrameLayout.LayoutParams(-1,-1));
+        newsBar=row();newsBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        newsBar.setPadding(0,0,dp(7),0);
+        headlines=new JordanNewsTicker(a,arabic);
+        headlines.setPadding(dp(6),0,dp(8),0);
+        newsBar.addView(headlines,new LinearLayout.LayoutParams(0,-1,1));
+        TextView source=text("الوكيل",13,TEAL,true);source.setContentDescription(JordanNewsFeed.SOURCE);
+        source.setGravity(Gravity.CENTER);source.setPadding(dp(8),0,dp(8),0);
+        source.setBackground(panel(8,0xff163938,0xff102725,0xff2e4b4c));
+        newsBar.addView(source,new LinearLayout.LayoutParams(-2,dp(30)));
+        newsBar.setVisibility(View.GONE);
+        headerContent.addView(newsBar,new FrameLayout.LayoutParams(-1,-1));
+        sakinahVerse=new SakinahTicker(a);sakinahVerse.setPadding(dp(8),0,dp(8),0);
         sakinahVerse.setVisibility(View.GONE);
-        header.addView(sakinahVerse,new LinearLayout.LayoutParams(0,dp(46),1));
+        headerContent.addView(sakinahVerse,new FrameLayout.LayoutParams(-1,-1));
         sakinah=new SakinahPanel(a,shell,root,this::showSakinahVerse);
-        state=text("بانتظار الاقتران",14,TEAL,true);
-        state.setPadding(dp(15),0,dp(15),0);state.setGravity(Gravity.CENTER);
-        state.setBackground(panel(8,0xff163938,0xff102725,0xff2e4b4c));
-        header.addView(state,new LinearLayout.LayoutParams(-2,dp(34)));
+        news=new JordanNews(a,this::refreshHeader);
         LinearLayout batteryChip=row();
         batteryChip.setBackground(panel(8,0xff163232,0xff0a1a1b,0xff2e4b4c));
         batteryChip.setPadding(dp(8),0,dp(8),0);
@@ -302,7 +313,7 @@ final class DriveDashboard {
             }
         });
         live=new DriveLiveContext(a,this::refreshLive);
-        live.start();refreshLive();
+        live.start();refreshLive();news.start();
         tick.run();
     }
 
@@ -341,14 +352,14 @@ final class DriveDashboard {
         pipEta.setText(eta);pipEta.setVisibility(eta.isEmpty()?View.GONE:View.VISIBLE);
     }
     void clearTrip(){trips.clear();tripVoice.clear();presentation.clear();spokenTurns.clear();speedHold.clear();arrivalCountdown.clear();arrivalLogged=false;renderSpeed();}
-    void close(){sakinah.close();spokenTurns.close();travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
+    void close(){news.close();sakinah.close();spokenTurns.close();travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
         trips.lost();tripVoice.lost();spokenTurns.suspend();phoneOnline=false;requestSlot="";travelPrayer.hide();shortcuts.setVisibility(View.GONE);
-        latest=new JSONObject();state.setText("○  "+status);state.setTextColor(0xffffd298);battery.setText("—%");batteryGlyph.update(-1,false);
+        latest=new JSONObject();battery.setText("—%");batteryGlyph.update(-1,false);
         arrivalCountdown.pause();largeCountdown=false;tripTitle.setTextSize(20*scale);tripTitle.setTextDirection(View.TEXT_DIRECTION_LOCALE);tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");tripDetail.setVisibility(View.VISIBLE);clearArrivalStats();speedHold.missing();renderSpeed();navTitle.setText("بانتظار الهاتف");navTitle.setVisibility(View.VISIBLE);navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null,trips.panel(false,false,false));
     }
     void data(JSONObject d){
-        latest=d;phoneOnline=true; state.setText("●  مزامنة مباشرة");state.setTextColor(TEAL);
+        latest=d;phoneOnline=true;
         int p=d.optInt("battery",-1);battery.setText(p>=0&&p<=100?p+"%":"—%");
         batteryGlyph.update(p,d.optBoolean("charging"));
         if(d.has("lat")&&d.has("lon")&&live!=null&&d.optLong("ageSeconds",Long.MAX_VALUE)<=60)
@@ -687,16 +698,22 @@ final class DriveDashboard {
     }
 
     boolean closeSakinah(){return sakinah.hide();}
-    private void showSakinahVerse(SakinahTicker.Sample verse){
-        boolean show=wideHeader&&verse!=null;
-        sakinahVerse.render(show?verse:null);
-        boolean wasShown=sakinahVerse.getVisibility()==View.VISIBLE;
-        if(show==wasShown)return;
-        LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)brand.getLayoutParams();
-        params.width=show?LinearLayout.LayoutParams.WRAP_CONTENT:0;
-        params.weight=show?0:1;
-        brand.setLayoutParams(params);
-        sakinahVerse.setVisibility(show?View.VISIBLE:View.GONE);
+    private void showSakinahVerse(boolean playing,SakinahTicker.Sample verse){
+        sakinahPlaying=playing;
+        sakinahVerse.render(playing?verse:null);
+        refreshHeader();
+    }
+    private void refreshHeader(){
+        java.util.List<String> items=news.visible();
+        DriveHeaderMode mode=DriveHeaderMode.choose(sakinahPlaying,!items.isEmpty());
+        headlines.headlines(items);
+        visibility(newsBar,mode==DriveHeaderMode.NEWS);
+        visibility(sakinahVerse,mode==DriveHeaderMode.SAKINAH);
+        visibility(brand,mode==DriveHeaderMode.BRAND);
+    }
+    private static void visibility(View view,boolean show){
+        int next=show?View.VISIBLE:View.GONE;
+        if(view.getVisibility()!=next)view.setVisibility(next);
     }
     private Intent sakinahLauncher(){
         try{return a.getPackageManager().getLaunchIntentForPackage("com.baselghanem.sakinah");}

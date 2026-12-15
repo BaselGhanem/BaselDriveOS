@@ -1,3 +1,9 @@
+## 0.5.21-test - Car
+- The shared top strip shows the latest Jordan headlines from Alwakeel's public RSS (local news, parliament, and local economy), ordered as published and refreshed every 15 minutes. Cached headlines are used for at most six hours.
+- Arabic headlines rotate and move gently if wider than the available space; reduce motion disables panning. Removed the live-sync chip to give the strip more room.
+- Sakinah always wins while playing, including seeking, buffering or gaps without a timed verse. Pause or stop returns the strip to news.
+- Direct feed, header priority, Sakinah script, and signed automotive build verified; physical display not tested. Companion remains 0.5.9-test.
+
 ## 0.5.20-test - Car and 0.5.9-test - Companion
 - One car settings workspace with pairing, updates, inline diagnostics, and confirmed disconnect tabs.
 - Larger high-position maneuver instructions; removed local-time and phone-navigation headings and the stale arrival caption. The ETA still never indicates confirmed arrival.
