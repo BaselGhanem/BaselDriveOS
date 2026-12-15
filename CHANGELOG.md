@@ -1,3 +1,8 @@
+## 0.5.22-test - Car
+- The Jordan headlines now run as one continuous rightward Arabic crawl, with a separator between stories. When fresh headlines arrive, they follow the ones already on screen.
+- Check the official RSS once a minute, reusing the cached copy on HTTP 304 and backing off on errors. Sakinah retains full priority while playing. Reduced-motion mode rotates still headlines.
+- Signed automotive build, live RSS/304, and timing and scroll regressions checked. Physical display remains unverified. Companion 0.5.10 is unchanged.
+
 ## 0.5.10-test - Companion
 - A dedicated Car Screen Preview button opens a landscape cockpit demo without a vehicle, network, location or pairing.
 - Reuses the native 0.5.21 car dashboard and settings; inspect the home screen, animated turns with a sample ETA and delay, silent Sakinah text, and settings tabs. Values and headlines are explicitly fictional, and car actions are simulated or disabled.
