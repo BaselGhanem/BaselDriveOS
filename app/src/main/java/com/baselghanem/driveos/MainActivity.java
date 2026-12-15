@@ -148,7 +148,7 @@ public class MainActivity extends Activity {
     }
     private void initCar(){
         updater=new AppUpdater(this);
-        carSettings=new CarSettingsView(this,this::openWifi,this::showSetup,this::finish);
+        carSettings=new CarSettingsView(this,this::openWifi,()->{carSettings.openPairing();showSetup();},this::finish);
         setupView=carSettings.root;
         host=carSettings.qrButton;status=carSettings.status;
         host.setOnClickListener(v->{
@@ -163,12 +163,9 @@ public class MainActivity extends Activity {
         carSettings.stop.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("قطع الربط")
             .setMessage("للاستخدام من جديد، لازم تربط الهاتف بشاشة السيارة.")
             .setNegativeButton("الغاء",null).setPositiveButton("قطع الربط",(dialog,which)->{disconnect();showHome();}).show());
-        carSettings.diagnostics.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("تشخيص الجهاز")
-            .setMessage(Diagnostics.report(this)).setPositiveButton("اغلاق",null)
-            .setNeutralButton("مشاركة التقرير",(d,w)->startActivity(Diagnostics.shareIntent(this))).show());
-        carSettings.update.setText("فحص التحديثات • "+BuildConfig.VERSION_NAME);
+        carSettings.shareDiagnostics.setOnClickListener(v->startActivity(Diagnostics.shareIntent(this)));
         carSettings.update.setOnClickListener(v->updater.resumeInstall());
-        dashboard=new DriveDashboard(this,this::showSetup,()->updater.resumeInstall(),()->Toast.makeText(this,"شغل الملاحة في خرائط Google على الهاتف لتصل الارشادات الى الشاشة",Toast.LENGTH_LONG).show(),this::disconnect,this::requestPhoneNavigation);
+        dashboard=new DriveDashboard(this,this::showSetup,()->Toast.makeText(this,"شغل الملاحة في خرائط Google على الهاتف لتصل الارشادات الى الشاشة",Toast.LENGTH_LONG).show(),this::requestPhoneNavigation);
         carRoot=new FrameLayout(this);
         carRoot.addView(dashboard.view(),new FrameLayout.LayoutParams(-1,-1));
         carRoot.addView(carSettings.gate,new FrameLayout.LayoutParams(-1,-1));
@@ -215,7 +212,7 @@ public class MainActivity extends Activity {
     private void showSetup(){
         if(!BuildConfig.IS_CAR||isFinishing())return;
         carSetupVisible=true;setContentView(setupView);refreshCarGate();
-        if(!carPrefs().contains("token")&&!serverRunning&&!carSettings.qr.hasCode())startServer();
+        if(!carPrefs().contains("token")&&!serverRunning&&!carSettings.qr.hasCode()&&carSettings.pairingSelected())startServer();
         setupView.post(()->CockpitMotion.enter(setupView,8,0));
     }
     private void showDash(){
@@ -242,7 +239,7 @@ public class MainActivity extends Activity {
         runOnUiThread(()->{
             if(closed||dashboard==null||epoch!=pairEpoch||!linked)return;
             dashboard.data(d);
-            if(carSetupVisible&&carSettings.qr.hasCode())showDash();
+            if(carSetupVisible&&carSettings.pairingSelected()&&carSettings.qr.hasCode())showDash();
             else refreshCarGate();
         });
     }

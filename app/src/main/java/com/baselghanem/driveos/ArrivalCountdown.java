@@ -61,7 +61,7 @@ final class ArrivalCountdown {
     String estimateNote(long now){
         if(!active)return "ابدأ رحلة على الهاتف";
         int left=seconds(now);
-        return left==0?"بانتظار تحديث الخرائط":left>0?"":"بانتظار وقت الوصول";
+        return left>=0?"":"بانتظار وقت الوصول";
     }
     int estimateDifference(){
         if(firstEtaMinute<0||currentEtaMinute<0)return Integer.MIN_VALUE;

@@ -21,12 +21,15 @@ final class CarSettingsView {
     private static final int BG=0xff08151d, PANEL=0xff102632, BORDER=0xff345663,
         TEXT=0xfff1f8fc, MUTED=0xffbfd4dc, MINT=0xff9cf0da, INK=0xff09251f;
     final ScrollView root;
-    final Button qrButton,reconnect,back,stop,diagnostics,update;
+    final Button qrButton,reconnect,back,stop,shareDiagnostics,update;
     final TextView status,gateStatus,connectionBadge;
     final FrameLayout gate;
     final CarPairCodeView qr;
     private final TextView scanTitle,timer;
-    private final LinearLayout extras;
+    private final TextView diagnosticsText,deviceNote;
+    private final Button[] tabs=new Button[4];
+    private final View[] panes=new View[4];
+    private int selected;
     private final Context c;
     private final Typeface face;
     private boolean linked,saved;
@@ -63,12 +66,21 @@ final class CarSettingsView {
 
         LinearLayout title=row();title.setGravity(Gravity.CENTER_VERTICAL);
         back=button("رجوع",false,compact);back.setMinWidth(dp(compact?72:92));title.addView(back);
-        TextView section=text("الاعدادات  /  ربط الهاتف",size,TEXT,true);
+        TextView section=text("الاعدادات",size,TEXT,true);
         section.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);section.setPadding(dp(10),0,dp(10),0);
         title.addView(section,new LinearLayout.LayoutParams(0,-2,1));
         TextView brand=text("BASEL DRIVE OS",compact?12:15,MINT,true);
         brand.setLetterSpacing(.10f);brand.setTextDirection(View.TEXT_DIRECTION_LTR);title.addView(brand);
         put(page,title,0);
+        LinearLayout tabBar=row();
+        String[] names={"الاقتران","التحديثات","تشخيص الشاشة","قطع الربط"};
+        for(int i=0;i<tabs.length;i++){
+            final int index=i;
+            tabs[i]=button(names[i],false,compact);
+            tabs[i].setOnClickListener(v->select(index));
+            addAction(tabBar,tabs[i],true,i==0?0:6);
+        }
+        put(page,tabBar,compact?6:10);
 
         LinearLayout body=wide?row():col();
         LinearLayout.LayoutParams bodySlot=new LinearLayout.LayoutParams(-1,wide?0:-2,wide?1:0);
@@ -115,12 +127,19 @@ final class CarSettingsView {
             body.addView(stage,new LinearLayout.LayoutParams(0,-1,1.17f));
         }else{put(body,guide,0);put(body,stage,10);}
 
-        extras=wide?row():col();
-        stop=button("قطع الربط",false,compact);
-        diagnostics=button("تشخيص الجهاز",false,compact);
-        update=button("فحص التحديثات",false,compact);
-        addAction(extras,stop,wide,0);addAction(extras,diagnostics,wide,8);addAction(extras,update,wide,8);
-        put(page,extras,compact?7:10);
+        panes[0]=body;
+        LinearLayout release=tabPane(page,margin,"تحديثات Drive OS","اصدار السيارة الحالي: "+BuildConfig.VERSION_NAME);
+        update=button("فحص التحديثات",true,compact);put(release,update,12);
+        panes[1]=release;
+        LinearLayout diagnostic=tabPane(page,margin,"تشخيص الشاشة","مواصفات الشاشة والاشياء اللي ممكن تحتاج تفحصها.");
+        diagnosticsText=text("",compact?14:17,MUTED,false);
+        diagnosticsText.setLineSpacing(dp(4),1f);put(diagnostic,diagnosticsText,10);
+        shareDiagnostics=button("مشاركة التقرير",false,compact);put(diagnostic,shareDiagnostics,14);
+        panes[2]=diagnostic;
+        LinearLayout unlink=tabPane(page,margin,"قطع ربط الهاتف","قطع الربط بيمسح الاقتران المحفوظ. اذا انقطع الـWi-Fi بس، استعمل اعادة الاتصال من تبويب الاقتران.");
+        deviceNote=text("",size,MINT,true);put(unlink,deviceNote,10);
+        stop=button("قطع ربط الهاتف",false,compact);put(unlink,stop,12);
+        panes[3]=unlink;
 
         gate=new FrameLayout(c);gate.setBackground(surface(0xff122b37,BG,0,0));rtl(gate);gate.setVisibility(View.GONE);
         ScrollView modalScroll=new ScrollView(c);
@@ -143,15 +162,38 @@ final class CarSettingsView {
             public void onViewAttachedToWindow(View v){if(qr.hasCode()){root.removeCallbacks(clock);clock.run();}}
             public void onViewDetachedFromWindow(View v){root.removeCallbacks(clock);}
         });
-        connection(false,false);
+        select(0);connection(false,false);
     }
 
+    boolean pairingSelected(){return selected==0;}
+    void openPairing(){select(0);}
+    private void select(int index){
+        selected=index;
+        for(int i=0;i<tabs.length;i++){
+            boolean active=i==index;
+            panes[i].setVisibility(active?View.VISIBLE:View.GONE);
+            tabs[i].setSelected(active);
+            tabs[i].setBackground(buttonBackground(active));
+            tabs[i].setTextColor(active?INK:TEXT);
+        }
+        if(index==2&&diagnosticsText.length()==0)diagnosticsText.setText(Diagnostics.report(c));
+        root.post(()->root.scrollTo(0,0));
+    }
+    private LinearLayout tabPane(LinearLayout parent,int margin,String title,String detail){
+        LinearLayout pane=col();
+        pane.setGravity(Gravity.TOP|Gravity.RIGHT);
+        pane.setPadding(dp(margin),dp(margin),dp(margin),dp(margin));
+        pane.setBackground(surface(0xff163541,0xff0a1d27,BORDER,19));
+        put(pane,text(title,27,TEXT,true),0);put(pane,text(detail,17,MUTED,false),9);
+        put(parent,pane,10);return pane;
+    }
     void connection(boolean connected,boolean saved){
         this.linked=connected;this.saved=saved;
         connectionBadge.setText(linked?"●  الهاتف متصل":saved?"◌  بانتظار رجوع الاتصال":"◌  غير مقترن");
         connectionBadge.setTextColor(linked?MINT:0xffffd5a1);
         qr.linked(linked);
-        extras.setVisibility(linked?View.VISIBLE:View.GONE);
+        deviceNote.setText(saved?"الهاتف مربوط":"ما في اقتران محفوظ");
+        stop.setEnabled(saved);stop.setAlpha(saved?1f:.45f);
         reconnect.setVisibility(!linked&&saved&&!qr.hasCode()?View.VISIBLE:View.GONE);
         updateStage();
     }
@@ -203,12 +245,15 @@ final class CarSettingsView {
         v.setIncludeFontPadding(false);v.setPadding(0,dp(2),0,dp(2));
         v.setTypeface(face,bold?Typeface.BOLD:Typeface.NORMAL);return v;
     }
+    private RippleDrawable buttonBackground(boolean primary){
+        return new RippleDrawable(ColorStateList.valueOf(0x3860e5d2),
+            primary?surface(0xffc5ffeb,0xff8de0ca,0,11):surface(0xff274353,0xff182f3d,BORDER,11),null);
+    }
     private Button button(String label,boolean primary,boolean compact){
         Button b=new Button(c);b.setText(label);b.setMinHeight(dp(compact?45:52));b.setAllCaps(false);
         b.setMinimumWidth(0);b.setMinWidth(0);b.setTextSize(compact?15:17);b.setTypeface(face,Typeface.BOLD);
         b.setTextColor(primary?INK:TEXT);
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3860e5d2),
-            primary?surface(0xffc5ffeb,0xff8de0ca,0,11):surface(0xff274353,0xff182f3d,BORDER,11),null));
+        b.setBackground(buttonBackground(primary));
         b.setOnFocusChangeListener((v,has)->b.setAlpha(has?.88f:1f));
         b.setPadding(dp(6),dp(7),dp(6),dp(7));return b;
     }

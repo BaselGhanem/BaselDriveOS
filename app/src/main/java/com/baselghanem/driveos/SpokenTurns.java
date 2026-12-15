@@ -27,19 +27,48 @@ final class SpokenTurns {
     private String pendingId="";
     private Runnable pendingDirection;
     private int serial;
+    private long startUntil=-1;
+    private VoiceSlot tripClip;
+    void requestTripStart(){startUntil=SystemClock.elapsedRealtime()+8_000;}
+    void arrived(boolean enabled){
+        startUntil=-1;
+        cancelAudio();
+        if(enabled)playMilestone(VoiceSlot.TRIP_ARRIVAL);
+    }
+    private boolean playMilestone(VoiceSlot slot){
+        if(!library.has(slot))return false;
+        tripClip=slot;
+        if(play(slot,()->tripClip=null))return true;
+        tripClip=null;return false;
+    }
+    private void offerStart(){
+        if(startUntil<0)return;
+        if(SystemClock.elapsedRealtime()>=startUntil){startUntil=-1;return;}
+        if(player!=null||tts!=null&&tts.isSpeaking())return;
+        if(playMilestone(VoiceSlot.TRIP_START))startUntil=-1;
+    }
     SpokenTurns(Context context){this.context=context;library=new VoiceGuide(context);}
     void update(boolean active,boolean enabled,TurnCue cue){
+        if(!enabled){clear();return;}
+        if(tripClip==VoiceSlot.TRIP_ARRIVAL)return;
         if(!active){clear();return;}
-        if(!enabled||cue==null){suspend();return;}
+        if(tripClip==VoiceSlot.TRIP_START){
+            if(cue!=null&&cue.stage()==TurnCue.Stage.NOW)cancelAudio();else return;
+        }
+        if(cue==null){
+            if(speaking!=null)cancelAudio();
+            gate.offer(null,false,SystemClock.elapsedRealtime());
+            offerStart();return;
+        }
         if(speaking!=null&&(speaking.direction!=cue.direction||!speaking.sourceKey.equals(cue.sourceKey)))cancelAudio();
         if(tts==null)prepareFallback();
         VoiceSlot direction=VoiceSlot.maneuver(cue.direction),prefix=VoiceSlot.exactPrefix(cue.metres());
         boolean recorded=library.has(direction);
         boolean prefixRecorded=prefix!=null&&library.has(prefix);
         boolean canSpeakDistance=ready||recorded&&prefixRecorded;
-        if(!recorded&&!ready){gate.offer(null,false,SystemClock.elapsedRealtime());return;}
+        if(!recorded&&!ready){gate.offer(null,false,SystemClock.elapsedRealtime());offerStart();return;}
         SpokenTurnGate.Prompt prompt=gate.offer(cue,canSpeakDistance,SystemClock.elapsedRealtime());
-        if(prompt==SpokenTurnGate.Prompt.NONE)return;
+        if(prompt==SpokenTurnGate.Prompt.NONE){offerStart();return;}
         cancelAudio();
         speaking=cue;
         if(prompt!=SpokenTurnGate.Prompt.APPROACH){sayDirection(direction,cue.label());return;}
@@ -59,7 +88,7 @@ final class SpokenTurns {
             m.setAudioAttributes(audio);m.setDataSource(library.file(slot).getAbsolutePath());
             m.setOnPreparedListener(p->{if(player==p)p.start();});
             m.setOnCompletionListener(p->{if(player==p){stopPlayer();if(after!=null)after.run();}});
-            m.setOnErrorListener((p,w,e)->{if(player==p)stopPlayer();return true;});
+            m.setOnErrorListener((p,w,e)->{if(player==p){stopPlayer();tripClip=null;}return true;});
             m.prepareAsync();return true;
         }catch(Exception ignored){stopPlayer();return false;}
     }
@@ -91,9 +120,9 @@ final class SpokenTurns {
         if(success&&next!=null)next.run();
     }
     private void cancelAudio(){
-        speaking=null;pendingId="";pendingDirection=null;stopPlayer();if(tts!=null)tts.stop();
+        speaking=null;tripClip=null;pendingId="";pendingDirection=null;stopPlayer();if(tts!=null)tts.stop();
     }
-    void suspend(){gate.offer(null,false,SystemClock.elapsedRealtime());cancelAudio();}
+    void suspend(){startUntil=-1;gate.offer(null,false,SystemClock.elapsedRealtime());cancelAudio();}
     void clear(){suspend();gate.reset();}
     void close(){closed=true;clear();if(tts!=null){tts.shutdown();tts=null;}}
     private void stopPlayer(){if(player!=null){player.release();player=null;}}

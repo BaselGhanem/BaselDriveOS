@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 : "${BUILD_TOOLS:?}" "${ANDROID_JAR:?}" "${ZXING_JAR:?}" "${KEYSTORE:?}" "${KEYSTORE_PASSWORD:?}"
 w="$(mktemp -d)";trap 'rm -rf "$w"' EXIT
 for flavor in "${@:-automotive}"; do
- iscar=false;name="BASEL DRIVE Companion";label=Companion;version=0.5.8-test;code=13
- if [[ "$flavor" == automotive ]]; then iscar=true;name='BASEL DRIVE OS';label=Automotive;version=0.5.19-test;code=35; fi
+ iscar=false;name="BASEL DRIVE Companion";label=Companion;version=0.5.9-test;code=14
+ if [[ "$flavor" == automotive ]]; then iscar=true;name='BASEL DRIVE OS';label=Automotive;version=0.5.20-test;code=36; fi
  out="downloads/$version";mkdir -p "$out"
  q="$w/$flavor";mkdir -p "$q/classes" "$q/dex" "$q/res/values"
  printf 'package com.baselghanem.driveos; public final class BuildConfig {public static final boolean IS_CAR=%s; public static final String VERSION_NAME="%s";}\n' "$iscar" "$version" > "$q/BuildConfig.java"

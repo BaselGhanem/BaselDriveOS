@@ -61,7 +61,10 @@ public final class VoiceStudioActivity extends Activity {
         body.addView(voiceSwitch,new LinearLayout.LayoutParams(-1,dp(52)));
         banner=label(message.isEmpty()?"سجل وانت واقف. اذا ما في تسجيل، منستخدم صوت عربي محلي اذا متوفر على الشاشة.":message,14,0xff65dfd1);
         body.addView(banner);
-        for(VoiceSlot d:VoiceSlot.values())addSlot(d);
+        addSlot(VoiceSlot.TRIP_START);
+        addSlot(VoiceSlot.TRIP_ARRIVAL);
+        body.addView(label("صوت الوصول بيشتغل لما الخرائط تبعت اشارة وصول مؤكدة، مش لما يخلص العداد.",14,0xffa2bebf));
+        for(VoiceSlot d:VoiceSlot.values())if(d!=VoiceSlot.TRIP_START&&d!=VoiceSlot.TRIP_ARRIVAL)addSlot(d);
     }
 
     private void addSlot(VoiceSlot d){

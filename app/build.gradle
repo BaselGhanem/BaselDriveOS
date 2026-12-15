@@ -2,11 +2,11 @@ plugins { id 'com.android.application' version '8.13.0' }
 android {
  namespace 'com.baselghanem.driveos'
  compileSdk 35
- defaultConfig { applicationId 'com.baselghanem.driveos'; minSdk 23; targetSdk 35; versionCode 13; versionName '0.5.8-test' }
+ defaultConfig { applicationId 'com.baselghanem.driveos'; minSdk 23; targetSdk 35; versionCode 14; versionName '0.5.9-test' }
  buildFeatures { buildConfig true }
  flavorDimensions 'device'
  productFlavors {
-  automotive { dimension 'device'; versionCode 35; versionName '0.5.19-test'; applicationIdSuffix '.automotive'; buildConfigField 'boolean', 'IS_CAR', 'true'; resValue 'string', 'app_name', 'BASEL DRIVE OS' }
+  automotive { dimension 'device'; versionCode 36; versionName '0.5.20-test'; applicationIdSuffix '.automotive'; buildConfigField 'boolean', 'IS_CAR', 'true'; resValue 'string', 'app_name', 'BASEL DRIVE OS' }
   companion { dimension 'device'; applicationIdSuffix '.companion'; buildConfigField 'boolean', 'IS_CAR', 'false'; resValue 'string', 'app_name', 'BASEL DRIVE Companion' }
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

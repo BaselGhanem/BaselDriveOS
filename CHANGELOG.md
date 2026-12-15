@@ -1,3 +1,10 @@
+## 0.5.20-test - Car and 0.5.9-test - Companion
+- One car settings workspace with pairing, updates, inline diagnostics, and confirmed disconnect tabs.
+- Larger high-position maneuver instructions; removed local-time and phone-navigation headings and the stale arrival caption. The ETA still never indicates confirmed arrival.
+- Personalized dashboard jokes rotate every 45 seconds. A gentle transition is allowed only while stopped with no navigation running.
+- Two optional private Companion recordings for departure and arrival. Car plays arrival only on explicit, recent Maps navigation confirmation after a previously observed route. No arrival from a zero ETA, stopping or a disconnected phone. If Maps does not send recognizable confirmation, there is no arrival sound.
+- Both APKs signed and regression-tested. Physical head unit and Maps arrival/audio are not verified.
+
 ## 0.5.19-test - Car
 - Full-viewport connection workspace with large instructions, a wide scan stage, and a connected illustration when a pairing is already live.
 - Opening pairing on an unpaired car starts the QR session. The QR has crisp integer-sized modules, a standard white quiet zone, and a countdown to its existing two-minute expiry. It disappears on connection or expiry.

@@ -12,7 +12,7 @@ public final class ArrivalCountdownTest {
         a.sync(true,new TurnCue.Trip("5:01 pm","8 min · 2 km"),16,53,0,61000);eq(a,61000,"08:00");
         a.sync(true,new TurnCue.Trip("5:01 pm","2.1 km"),16,52,7,2000);eq(a,2000,"08:53");
         eq(a,545000,"00:00");
-        if(!a.detail(545000).contains("بانتظار تحديث"))throw new AssertionError("do not claim arrival");
+        if(!a.estimateNote(545000).isEmpty())throw new AssertionError("hide expired estimate caption without claiming arrival");
         a.sync(false,explicit,17,1,10,555000);eq(a,555000,"ما في رحلة نشطة");
         a.sync(true,new TurnCue.Trip("12:04 am",""),23,59,30,600000);eq(a,600000,"04:30");
         a.clear();

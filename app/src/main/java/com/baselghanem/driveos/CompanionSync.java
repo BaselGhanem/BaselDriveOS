@@ -237,6 +237,7 @@ public final class CompanionSync extends Service {
         if(SystemClock.elapsedRealtime()<resultUntil)d.put("destResult",destinationResult);
         String[] route=nav?MapsNavigation.read():null;
         d.put("navActive",route!=null);
+        if(nav&&MapsNavigation.arrival())d.put("navArrived",true);
         if(route!=null){
             PhoneDestinations.cancel(this);
             d.put("navTitle",route[0]);d.put("navDetail",route[1]);

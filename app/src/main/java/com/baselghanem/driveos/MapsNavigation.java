@@ -54,6 +54,26 @@ public final class MapsNavigation extends NotificationListenerService {
             return title.isEmpty() && text.isEmpty() ? null : new String[]{title,text};
         }catch(RuntimeException ignored){return null;}
     }
+    static boolean arrival(){
+        MapsNavigation current=service;
+        if(current==null)return false;
+        try{
+            StatusBarNotification[] notices=current.getActiveNotifications();
+            if(notices==null)return false;
+            long now=System.currentTimeMillis();
+            for(StatusBarNotification sbn:notices){
+                if(!MAPS.equals(sbn.getPackageName())||now-sbn.getPostTime()>15_000||sbn.getPostTime()>now+2_000)continue;
+                Notification n=sbn.getNotification();
+                if(n==null||n.extras==null)continue;
+                String ch=android.os.Build.VERSION.SDK_INT>=26?n.getChannelId():null;
+                if(!"navigation".equals(n.category)&&(ch==null||!ch.toLowerCase(java.util.Locale.ROOT).contains("navigation")))continue;
+                if(TripVoiceGate.explicitArrival(clean(n.extras.getCharSequence(Notification.EXTRA_TITLE)))||
+                    TripVoiceGate.explicitArrival(clean(n.extras.getCharSequence(Notification.EXTRA_TEXT)))||
+                    TripVoiceGate.explicitArrival(clean(n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))))return true;
+            }
+        }catch(RuntimeException ignored){}
+        return false;
+    }
     private static String clean(CharSequence x){
         if(x==null)return "";
         String v=x.toString().replaceAll("[\\p{Cntrl}\\s]+"," ").trim();
