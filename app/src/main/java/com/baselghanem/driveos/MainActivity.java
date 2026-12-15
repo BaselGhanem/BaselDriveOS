@@ -9,7 +9,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
-import android.graphics.Bitmap;
 import android.hardware.Camera;
 import android.view.SurfaceView;
 import android.view.SurfaceHolder;
@@ -42,7 +41,6 @@ public class MainActivity extends Activity {
     private TextView status;
     private EditText pair;
     private Button host, connect;
-    private ImageView qr;
     private LinearLayout scanPanel;
     private Camera camera;
     private volatile boolean scanning;
@@ -102,13 +100,7 @@ public class MainActivity extends Activity {
         card.addView(label("02  /  الاقتران الامن",19,0xff73ddd4));
         card.addView(label(BuildConfig.IS_CAR?"اضغط عرض رمز QR، ثم افتح Companion على هاتفك وامسح الرمز بكاميرا الهاتف.":"على شاشة السيارة اضغط عرض رمز QR، ثم اضغط مسح الرمز هنا ووجه الكاميرا نحو الشاشة.",17,0xffd8e5ed));
         host=action("عرض رمز QR",true);card.addView(host);
-        qr=new ImageView(this);qr.setScaleType(ImageView.ScaleType.FIT_CENTER);qr.setVisibility(View.GONE);
-        qr.setContentDescription("رمز QR لربط الهاتف بالسيارة");
-        android.content.res.Configuration screen=getResources().getConfiguration();
-        int panelWidth=wide?Math.round(screen.screenWidthDp*.50f)-58:screen.screenWidthDp-82;
-        int qrSide=Math.max(120,Math.min(360,Math.min(panelWidth,screen.screenHeightDp-155)));
-        LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(dp(qrSide),dp(qrSide));
-        qp.gravity=android.view.Gravity.CENTER_HORIZONTAL;qp.topMargin=dp(8);qp.bottomMargin=dp(8);card.addView(qr,qp);
+
         connect=action("مسح رمز السيارة",true);card.addView(connect);
         scanPanel=new LinearLayout(this);scanPanel.setOrientation(LinearLayout.VERTICAL);scanPanel.setVisibility(View.GONE);card.addView(scanPanel);
         preview=new SurfaceView(this);scanPanel.addView(preview,new LinearLayout.LayoutParams(-1,dp(240)));
@@ -158,7 +150,7 @@ public class MainActivity extends Activity {
         updater=new AppUpdater(this);
         carSettings=new CarSettingsView(this,this::openWifi,this::showSetup,this::finish);
         setupView=carSettings.root;
-        host=carSettings.qrButton;status=carSettings.status;qr=carSettings.qr;
+        host=carSettings.qrButton;status=carSettings.status;
         host.setOnClickListener(v->{
             if(linked||carPrefs().contains("token")){
                 new android.app.AlertDialog.Builder(this).setTitle("اقتران جديد؟")
@@ -191,7 +183,7 @@ public class MainActivity extends Activity {
     }
     private void restartPairing(){
         clearCarPairing();disconnected();
-        qr.setImageDrawable(null);qr.setVisibility(View.GONE);host.setEnabled(false);
+        carSettings.code(null,0);host.setEnabled(false);
         try{if(connection!=null)connection.close();if(listener!=null)listener.close();}catch(IOException ignored){}
         startServer();
     }
@@ -223,6 +215,7 @@ public class MainActivity extends Activity {
     private void showSetup(){
         if(!BuildConfig.IS_CAR||isFinishing())return;
         carSetupVisible=true;setContentView(setupView);refreshCarGate();
+        if(!carPrefs().contains("token")&&!serverRunning&&!carSettings.qr.hasCode())startServer();
         setupView.post(()->CockpitMotion.enter(setupView,8,0));
     }
     private void showDash(){
@@ -249,7 +242,7 @@ public class MainActivity extends Activity {
         runOnUiThread(()->{
             if(closed||dashboard==null||epoch!=pairEpoch||!linked)return;
             dashboard.data(d);
-            if(carSetupVisible&&qr.getVisibility()==View.VISIBLE)showDash();
+            if(carSetupVisible&&carSettings.qr.hasCode())showDash();
             else refreshCarGate();
         });
     }
@@ -336,14 +329,14 @@ public class MainActivity extends Activity {
         listener=(SSLServerSocket)ctx.getServerSocketFactory().createServerSocket(PORT,4);
         listener.setEnabledProtocols(new String[]{"TLSv1.2"});listener.setSoTimeout(120000);
         if(closed||epoch!=pairEpoch){listener.close();return;}
+        long expire=android.os.SystemClock.elapsedRealtime()+120000;
         if(!paired){
           String code=address+":"+pin(identity.certificate)+":"+token;
-          showQr(code,epoch);show("امسح الرمز من هاتفك خلال دقيقتين");
+          showQr(code,epoch,expire);show("امسح الرمز من هاتفك خلال دقيقتين");
         }else{show("بانتظار اتصال الهاتف تلقائيا");}
         try{discovery=PairDiscovery.responder(()->!closed&&epoch==pairEpoch?carPrefs().getString("token",null):null);}
         catch(IOException ignored){/* Saved IPv4 over TLS still works. */}
-        runOnUiThread(()->{host.setEnabled(true);host.setText("اقتران جديد");});
-        long expire=android.os.SystemClock.elapsedRealtime()+120000;
+        runOnUiThread(()->{if(!closed&&epoch==pairEpoch)host.setEnabled(true);});
         while(!closed&&epoch==pairEpoch&&!listener.isClosed()&&(paired||android.os.SystemClock.elapsedRealtime()<expire)){
           listener.setSoTimeout(paired?15000:Math.max(1000,(int)(expire-android.os.SystemClock.elapsedRealtime())));
           try(SSLSocket s=(SSLSocket)listener.accept()){
@@ -370,7 +363,7 @@ public class MainActivity extends Activity {
               }
               data.remove("voiceClip");data.remove("voiceSlot");
               receive(data,epoch);show("متصل بهاتفك");
-              runOnUiThread(()->{qr.setImageDrawable(null);qr.setVisibility(View.GONE);});
+              runOnUiThread(()->{if(!closed&&epoch==pairEpoch&&carSettings.qr.hasCode())carSettings.code(null,0);});
               String cmd=navPrompt.getAndSet(null);
               boolean eligible=cmd!=null&&data.optBoolean("destProtocol")&&data.optBoolean("navAccess")&&
                   !data.optBoolean("navActive")&&android.os.SystemClock.elapsedRealtime()<=navPromptUntil&&
@@ -389,17 +382,17 @@ public class MainActivity extends Activity {
         }
         try{if(listener!=null)listener.close();}catch(Exception ignored){}
         serverRunning=false;
-        runOnUiThread(()->{if(!closed){host.setEnabled(true);host.setText("عرض رمز QR");if(connect!=null)connect.setEnabled(true);qr.setImageDrawable(null);qr.setVisibility(View.GONE);
+        runOnUiThread(()->{if(!closed&&epoch==pairEpoch){
+          boolean expired=carSettings.qr.hasCode();
+          host.setEnabled(true);carSettings.code(null,0);
+          if(expired&&!carPrefs().contains("token"))carSettings.message("انتهت صلاحية الرمز. اضغط عرض الرمز لتجديده.");
           if(carPrefs().contains("token"))getWindow().getDecorView().postDelayed(()->{if(!serverRunning&&carPrefs().contains("token"))startServer();},3000);
         }});
       }
     }
-    private void showQr(String code,int epoch)throws Exception{
-      final int side=768;
-      BitMatrix matrix=new MultiFormatWriter().encode(code,BarcodeFormat.QR_CODE,side,side);
-      int[] pixels=new int[side*side];for(int y=0;y<side;y++)for(int x=0;x<side;x++)pixels[y*side+x]=matrix.get(x,y)?0xff000000:0xffffffff;
-      Bitmap bitmap=Bitmap.createBitmap(pixels,side,side,Bitmap.Config.ARGB_8888);
-      runOnUiThread(()->{if(!closed&&epoch==pairEpoch&&!linked){qr.setImageBitmap(bitmap);qr.setVisibility(View.VISIBLE);}});
+    private void showQr(String code,int epoch,long expires)throws Exception{
+      BitMatrix matrix=PairQrGrid.encode(code);
+      runOnUiThread(()->{if(!closed&&epoch==pairEpoch&&!linked)carSettings.code(matrix,expires);});
     }
     private void startScanner(){scanning=true;connect.setEnabled(false);scanPanel.setVisibility(View.VISIBLE);show("وجه كاميرا الهاتف نحو رمز QR على شاشة السيارة");if(preview.getHolder().getSurface().isValid())openCamera(preview.getHolder());}
     private void openCamera(SurfaceHolder holder){

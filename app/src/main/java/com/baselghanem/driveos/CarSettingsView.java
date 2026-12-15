@@ -1,121 +1,215 @@
 package com.baselghanem.driveos;
 
 import android.content.Context;
-import android.graphics.Color;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import com.google.zxing.common.BitMatrix;
+import java.util.Locale;
 
-/** Automotive settings and a separate modal surface for an unlinked dashboard. */
+/** Full-viewport cockpit pairing workspace and separate dashboard gate. */
 final class CarSettingsView {
-    private static final int BACK=0xff0b151e, PANEL=0xff142635, BORDER=0xff304c5d,
-        TEXT=0xfff1f8fc, MUTED=0xffbfcede, MINT=0xff9cead8, INK=0xff092521;
+    private static final int BG=0xff08151d, PANEL=0xff102632, BORDER=0xff345663,
+        TEXT=0xfff1f8fc, MUTED=0xffbfd4dc, MINT=0xff9cf0da, INK=0xff09251f;
     final ScrollView root;
-    final Button qrButton, reconnect, back, stop, diagnostics, update;
-    final ImageView qr;
-    final TextView status, gateStatus, connectionBadge;
+    final Button qrButton,reconnect,back,stop,diagnostics,update;
+    final TextView status,gateStatus,connectionBadge;
     final FrameLayout gate;
+    final CarPairCodeView qr;
+    private final TextView scanTitle,timer;
+    private final LinearLayout extras;
     private final Context c;
-
-    CarSettingsView(Context c, Runnable wifi, Runnable openSetup, Runnable exit) {
-        this.c=c;
-        int w=Math.max(240,c.getResources().getConfiguration().screenWidthDp);
-        int h=c.getResources().getConfiguration().screenHeightDp;
-        boolean wide=w>=520;
-        root=new ScrollView(c);root.setFillViewport(true);root.setBackgroundColor(BACK);rtl(root);
-        LinearLayout page=col();page.setPadding(dp(wide?16:12),dp(12),dp(wide?16:12),dp(12));
-        root.addView(page,new ScrollView.LayoutParams(-1,-2));
-        LinearLayout title=row();LinearLayout heads=col();
-        heads.addView(text("BASEL DRIVE OS",12,MINT,true));
-        heads.addView(text("الاعدادات",wide?26:23,TEXT,true));
-        title.addView(heads,new LinearLayout.LayoutParams(0,-2,1));
-        back=button("رجوع",false);back.setMinWidth(dp(76));title.addView(back,new LinearLayout.LayoutParams(-2,-2));
-        page.addView(title);gap(page,8);
-        LinearLayout body=wide?row():col();page.addView(body,new LinearLayout.LayoutParams(-1,-2));
-
-        LinearLayout link=panel();
-        link.addView(text("ربط الهاتف",20,TEXT,true));
-        connectionBadge=text("غير متصل",14,MINT,true);link.addView(connectionBadge);
-        link.addView(text("وصل الشاشة على Hotspot الهاتف، وافتح Companion. اعمل الربط والسيارة واقفة.",14,MUTED,false));
-        status=text("بانتظار الهاتف",14,TEXT,false);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        status.setPadding(dp(9),dp(7),dp(9),dp(7));status.setBackground(bg(0xff203847,BORDER,8));put(link,status,7);
-        Button wifiButton=button("اعدادات Wi-Fi",false);wifiButton.setOnClickListener(v->wifi.run());put(link,wifiButton,7);
-        reconnect=button("اعادة محاولة الاتصال",false);put(link,reconnect,6);
-
-        LinearLayout scan=panel();
-        scan.addView(text("رمز الاقتران",20,TEXT,true));
-        scan.addView(text("بالـCompanion، اضغط مسح الرمز ووجه كاميرا الهاتف للشاشة.",14,MUTED,false));
-        qrButton=button("عرض رمز QR",true);put(scan,qrButton,7);
-        qr=new ImageView(c);qr.setScaleType(ImageView.ScaleType.FIT_CENTER);qr.setVisibility(View.GONE);
-        qr.setContentDescription("رمز QR لربط الهاتف بالسيارة");
-        int qrSide=Math.max(112,Math.min(246,Math.min(wide?w/2-65:w-60,h-143)));
-        LinearLayout.LayoutParams square=new LinearLayout.LayoutParams(dp(qrSide),dp(qrSide));
-        square.topMargin=dp(7);square.gravity=Gravity.CENTER_HORIZONTAL;scan.addView(qr,square);
-        if(wide){
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
-            lp.setMarginEnd(dp(10));body.addView(link,lp);body.addView(scan,new LinearLayout.LayoutParams(0,-2,1));
-        }else{put(body,link,0);put(body,scan,9);}
-
-        LinearLayout extras=wide?row():col();
-        stop=button("قطع الربط",false);diagnostics=button("تشخيص الجهاز",false);update=button("فحص التحديثات",false);
-        for(Button b:new Button[]{stop,diagnostics,update}){
-            if(wide){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMarginEnd(dp(6));extras.addView(b,p);}
-            else put(extras,b,4);
+    private final Typeface face;
+    private boolean linked,saved;
+    private long expires;
+    private final Runnable clock=new Runnable(){
+        @Override public void run(){
+            if(!qr.hasCode())return;
+            long left=expires-SystemClock.elapsedRealtime();
+            if(left<=0){
+                code(null,0);
+                message("انتهت صلاحية الرمز. اضغط عرض الرمز لتجديده.");
+                return;
+            }
+            long seconds=(left+999)/1000;
+            timer.setText(String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60));
+            root.postDelayed(this,Math.max(30,(left-1)%1000+1));
         }
-        put(page,extras,9);
+    };
 
-        gate=new FrameLayout(c);gate.setBackgroundColor(0xff0b151e);rtl(gate);
-        gate.setVisibility(View.GONE);
+    CarSettingsView(Context c,Runnable wifi,Runnable openSetup,Runnable exit){
+        this.c=c;
+        Typeface loaded=Typeface.DEFAULT;
+        try{loaded=Typeface.createFromAsset(c.getAssets(),"Almarai-Regular.ttf");}catch(RuntimeException ignored){}
+        face=loaded;
+        int w=c.getResources().getConfiguration().screenWidthDp,h=c.getResources().getConfiguration().screenHeightDp;
+        boolean wide=w>=455&&w>h;
+        boolean compact=wide&&h<440;
+        int margin=compact?11:18, size=compact?(w<560?14:15):18;
+        root=new ScrollView(c);root.setFillViewport(true);root.setBackground(surface(0xff102b36,BG,0,0));
+        rtl(root);
+        LinearLayout page=col();
+        page.setPadding(dp(margin),dp(compact?8:14),dp(margin),dp(compact?8:14));
+        root.addView(page,new ScrollView.LayoutParams(-1,-2));
+
+        LinearLayout title=row();title.setGravity(Gravity.CENTER_VERTICAL);
+        back=button("رجوع",false,compact);back.setMinWidth(dp(compact?72:92));title.addView(back);
+        TextView section=text("الاعدادات  /  ربط الهاتف",size,TEXT,true);
+        section.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);section.setPadding(dp(10),0,dp(10),0);
+        title.addView(section,new LinearLayout.LayoutParams(0,-2,1));
+        TextView brand=text("BASEL DRIVE OS",compact?12:15,MINT,true);
+        brand.setLetterSpacing(.10f);brand.setTextDirection(View.TEXT_DIRECTION_LTR);title.addView(brand);
+        put(page,title,0);
+
+        LinearLayout body=wide?row():col();
+        LinearLayout.LayoutParams bodySlot=new LinearLayout.LayoutParams(-1,wide?0:-2,wide?1:0);
+        bodySlot.topMargin=dp(compact?8:12);page.addView(body,bodySlot);
+
+        LinearLayout guide=col();guide.setGravity(Gravity.CENTER_VERTICAL);
+        guide.setPadding(dp(margin),dp(compact?7:15),dp(margin),dp(compact?7:15));
+        guide.setBackground(surface(0xff1b3541,0xff10242e,BORDER,19));
+        guide.addView(text("اربط هاتفك",compact?27:35,TEXT,true),new LinearLayout.LayoutParams(-1,-2));
+        connectionBadge=text("",size,MINT,true);put(guide,connectionBadge,compact?3:6);
+        put(guide,step("01","وصل الشاشة على Hotspot الهاتف",size),compact?6:13);
+        put(guide,step("02","افتح Companion وامسح الرمز",size),compact?4:8);
+        status=text("اعمل الاقتران والسيارة واقفة.",compact?13:16,MUTED,false);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        status.setMaxLines(2);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        put(guide,status,compact?5:10);
+        LinearLayout actions=wide?row():col();
+        Button wifiButton=button("شبكة Wi-Fi",false,compact);wifiButton.setOnClickListener(v->wifi.run());
+        reconnect=button("اعادة الاتصال",false,compact);
+        qrButton=button("عرض رمز QR",true,compact);
+        addAction(actions,wifiButton,wide,0);
+        addAction(actions,reconnect,wide,compact?4:6);
+        addAction(actions,qrButton,wide,compact?4:6);
+        put(guide,actions,compact?6:11);
+
+        LinearLayout stage=col();
+        stage.setPadding(dp(margin),dp(compact?6:12),dp(margin),dp(compact?6:12));
+        stage.setBackground(surface(0xff163541,0xff0a1d27,0xff39616a,19));
+        LinearLayout scanHead=row();scanHead.setGravity(Gravity.CENTER_VERTICAL);
+        scanTitle=text("",compact?18:23,TEXT,true);
+        scanHead.addView(scanTitle,new LinearLayout.LayoutParams(0,-2,1));
+        TextView badge=text("QR",compact?13:17,MINT,true);badge.setLetterSpacing(.12f);scanHead.addView(badge);
+        put(stage,scanHead,0);
+        qr=new CarPairCodeView(c);
+        stage.addView(qr,wide?new LinearLayout.LayoutParams(-1,0,1):
+                new LinearLayout.LayoutParams(-1,dp(Math.min(345,Math.max(190,w-36)))));
+        timer=text("",size,MINT,true);timer.setGravity(Gravity.CENTER);timer.setTextDirection(View.TEXT_DIRECTION_LTR);
+        put(stage,timer,0);
+        if(wide){
+            guide.setMinimumHeight(dp(compact?204:280));
+            stage.setMinimumHeight(dp(compact?204:280));
+            LinearLayout.LayoutParams column=new LinearLayout.LayoutParams(0,-1,1);
+            column.setMarginEnd(dp(compact?8:12));body.addView(guide,column);
+            body.addView(stage,new LinearLayout.LayoutParams(0,-1,1.17f));
+        }else{put(body,guide,0);put(body,stage,10);}
+
+        extras=wide?row():col();
+        stop=button("قطع الربط",false,compact);
+        diagnostics=button("تشخيص الجهاز",false,compact);
+        update=button("فحص التحديثات",false,compact);
+        addAction(extras,stop,wide,0);addAction(extras,diagnostics,wide,8);addAction(extras,update,wide,8);
+        put(page,extras,compact?7:10);
+
+        gate=new FrameLayout(c);gate.setBackground(surface(0xff122b37,BG,0,0));rtl(gate);gate.setVisibility(View.GONE);
         ScrollView modalScroll=new ScrollView(c);
-        FrameLayout.LayoutParams modalLayout=new FrameLayout.LayoutParams(Math.min(dp(500),dp(w-20)),-2,Gravity.CENTER);
-        gate.addView(modalScroll,modalLayout);
-        LinearLayout modal=panel();modal.setPadding(dp(15),dp(12),dp(15),dp(12));modalScroll.addView(modal,new ScrollView.LayoutParams(-1,-2));
-        modal.addView(text("اتصال الهاتف",12,MINT,true));
-        TextView gateTitle=text("اربط هاتفك للمتابعة",wide?24:22,TEXT,true);
-        gateTitle.setFocusableInTouchMode(true);modal.addView(gateTitle);
-        modal.addView(text("لوحة القيادة مقفلة لغاية ما يرجع اتصال Companion. اركن السيارة قبل الربط.",14,MUTED,false));
-        gateStatus=text("بانتظار الهاتف",14,TEXT,true);gateStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);put(modal,gateStatus,3);
-        Button setup=button("فتح اعدادات الربط",true);setup.setOnClickListener(v->openSetup.run());put(modal,setup,7);
-        Button dismissApp=button("خروج من Drive OS",false);dismissApp.setOnClickListener(v->exit.run());put(modal,dismissApp,4);
+        gate.addView(modalScroll,new FrameLayout.LayoutParams(dp(Math.min(560,w-20)),-2,Gravity.CENTER));
+        LinearLayout modal=col();
+        modal.setBackground(surface(PANEL,0xff0b2027,BORDER,18));
+        modal.setPadding(dp(20),dp(13),dp(20),dp(13));
+        modalScroll.addView(modal,new ScrollView.LayoutParams(-1,-2));
+        put(modal,text("اتصال الهاتف",16,MINT,true),0);
+        TextView gateTitle=text("اربط هاتفك للمتابعة",wide?31:25,TEXT,true);
+        gateTitle.setFocusableInTouchMode(true);put(modal,gateTitle,3);
+        put(modal,text("لوحة القيادة بتفتح اول ما يرجع اتصال Companion.",17,MUTED,false),4);
+        gateStatus=text("بانتظار الهاتف",16,TEXT,true);gateStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);put(modal,gateStatus,5);
+        Button setup=button("فتح شاشة الاقتران",true,compact);setup.setOnClickListener(v->openSetup.run());put(modal,setup,9);
+        Button dismiss=button("خروج من Drive OS",false,compact);dismiss.setOnClickListener(v->exit.run());put(modal,dismiss,6);
         gate.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             if(gate.getVisibility()==View.VISIBLE&&!gate.hasFocus())gateTitle.requestFocus();
         });
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View v){if(qr.hasCode()){root.removeCallbacks(clock);clock.run();}}
+            public void onViewDetachedFromWindow(View v){root.removeCallbacks(clock);}
+        });
+        connection(false,false);
     }
 
-    void connection(boolean linked, boolean saved) {
-        connectionBadge.setText(linked?"متصل بالهاتف":saved?"بانتظار رجوع الاتصال":"غير مقترن");
-        connectionBadge.setTextColor(linked?MINT:0xffffd898);
-        stop.setVisibility(linked?View.VISIBLE:View.GONE);
-        diagnostics.setVisibility(linked?View.VISIBLE:View.GONE);
-        update.setVisibility(linked?View.VISIBLE:View.GONE);
-        reconnect.setVisibility(!linked&&saved?View.VISIBLE:View.GONE);
+    void connection(boolean connected,boolean saved){
+        this.linked=connected;this.saved=saved;
+        connectionBadge.setText(linked?"●  الهاتف متصل":saved?"◌  بانتظار رجوع الاتصال":"◌  غير مقترن");
+        connectionBadge.setTextColor(linked?MINT:0xffffd5a1);
+        qr.linked(linked);
+        extras.setVisibility(linked?View.VISIBLE:View.GONE);
+        reconnect.setVisibility(!linked&&saved&&!qr.hasCode()?View.VISIBLE:View.GONE);
+        updateStage();
     }
-    void message(String value) {
-        if(!value.contentEquals(status.getText())) status.setText(value);
-        if(!value.contentEquals(gateStatus.getText())) gateStatus.setText(value);
+    void code(BitMatrix value,long deadline){
+        root.removeCallbacks(clock);
+        qr.setCode(value);expires=deadline;
+        updateStage();
+        if(value!=null&&root.isAttachedToWindow())clock.run();
+    }
+    private void updateStage(){
+        boolean shown=qr.hasCode();
+        scanTitle.setText(shown?"امسح الرمز من Companion":linked?"اقتران ناجح":"رمز الاقتران");
+        timer.setText(shown?"":linked?"الربط محفوظ":saved?"الربط الحالي محفوظ":"بيظهر الرمز هون");
+        qrButton.setText(shown?"تجديد الرمز":saved?"اقتران جديد":"عرض رمز QR");
+    }
+    void message(String value){
+        if(!value.contentEquals(status.getText()))status.setText(value);
+        if(!value.contentEquals(gateStatus.getText()))gateStatus.setText(value);
     }
     private int dp(float n){return Math.round(n*c.getResources().getDisplayMetrics().density);}
     private void rtl(View v){v.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);}
-    private GradientDrawable bg(int fill,int stroke,int radius){
-        GradientDrawable d=new GradientDrawable();d.setColor(fill);d.setCornerRadius(dp(radius));if(stroke!=0)d.setStroke(dp(1),stroke);return d;
+    private GradientDrawable surface(int light,int dark,int stroke,int radius){
+        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TR_BL,new int[]{light,dark});
+        d.setCornerRadius(dp(radius));if(stroke!=0)d.setStroke(dp(1),stroke);return d;
     }
     private LinearLayout col(){LinearLayout v=new LinearLayout(c);v.setOrientation(LinearLayout.VERTICAL);rtl(v);return v;}
-    private LinearLayout row(){LinearLayout v=new LinearLayout(c);v.setOrientation(LinearLayout.HORIZONTAL);v.setGravity(Gravity.TOP);rtl(v);return v;}
-    private LinearLayout panel(){LinearLayout v=col();v.setBackground(bg(PANEL,BORDER,11));v.setPadding(dp(12),dp(9),dp(12),dp(9));return v;}
-    private void gap(LinearLayout l,int d){l.addView(new View(c),new LinearLayout.LayoutParams(-1,dp(d)));}
-    private void put(LinearLayout l,View v,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(margin);l.addView(v,p);}
-    private TextView text(String s,int size,int color,boolean bold){
-        TextView v=new TextView(c);v.setText(s);v.setTextSize(size);v.setTextColor(color);v.setTextDirection(View.TEXT_DIRECTION_LOCALE);v.setPadding(0,dp(2),0,dp(3));if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;
+    private LinearLayout row(){LinearLayout v=new LinearLayout(c);v.setOrientation(LinearLayout.HORIZONTAL);rtl(v);return v;}
+    private void put(LinearLayout parent,View child,int gap){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(gap);parent.addView(child,p);
     }
-    private Button button(String label,boolean primary){
-        Button b=new Button(c);b.setText(label);b.setMinHeight(dp(44));b.setAllCaps(false);b.setTextSize(15);
-        b.setTextColor(primary?INK:Color.WHITE);b.setBackground(bg(primary?MINT:0xff223748,primary?0:BORDER,8));b.setPadding(dp(9),dp(6),dp(9),dp(6));return b;
+    private void addAction(LinearLayout parent,View child,boolean wide,int gap){
+        if(!wide){put(parent,child,gap);return;}
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
+        p.setMarginStart(dp(gap));parent.addView(child,p);
+    }
+    private LinearLayout step(String number,String words,int typeSize){
+        LinearLayout step=row();step.setGravity(Gravity.CENTER_VERTICAL);
+        TextView n=text(number,typeSize,MINT,true);n.setGravity(Gravity.CENTER);
+        n.setTextDirection(View.TEXT_DIRECTION_LTR);
+        n.setBackground(surface(0xff24444b,0xff17333b,BORDER,8));
+        step.addView(n,new LinearLayout.LayoutParams(dp(typeSize*2),dp(typeSize*1.7f)));
+        TextView copy=text(words,typeSize,TEXT,true);
+        copy.setPaddingRelative(dp(8),0,0,0);step.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+        return step;
+    }
+    private TextView text(String s,int size,int color,boolean bold){
+        TextView v=new TextView(c);v.setText(s);v.setTextSize(size);v.setTextColor(color);
+        v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);v.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        v.setIncludeFontPadding(false);v.setPadding(0,dp(2),0,dp(2));
+        v.setTypeface(face,bold?Typeface.BOLD:Typeface.NORMAL);return v;
+    }
+    private Button button(String label,boolean primary,boolean compact){
+        Button b=new Button(c);b.setText(label);b.setMinHeight(dp(compact?45:52));b.setAllCaps(false);
+        b.setMinimumWidth(0);b.setMinWidth(0);b.setTextSize(compact?15:17);b.setTypeface(face,Typeface.BOLD);
+        b.setTextColor(primary?INK:TEXT);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3860e5d2),
+            primary?surface(0xffc5ffeb,0xff8de0ca,0,11):surface(0xff274353,0xff182f3d,BORDER,11),null));
+        b.setOnFocusChangeListener((v,has)->b.setAlpha(has?.88f:1f));
+        b.setPadding(dp(6),dp(7),dp(6),dp(7));return b;
     }
 }

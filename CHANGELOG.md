@@ -1,3 +1,9 @@
+## 0.5.19-test - Car
+- Full-viewport connection workspace with large instructions, a wide scan stage, and a connected illustration when a pairing is already live.
+- Opening pairing on an unpaired car starts the QR session. The QR has crisp integer-sized modules, a standard white quiet zone, and a countdown to its existing two-minute expiry. It disappears on connection or expiry.
+- Existing pairings and the encrypted protocol are preserved. Starting over with a paired phone still requires confirmation. Companion build unchanged.
+- Signed automotive build; QR decoding checked at four pixel sizes plus regressions. Physical head-unit and camera testing remains.
+
 ## 0.5.18-test - Car
 - Enlarged current and initial arrival estimates. The entire difference tile is hidden until the ETA changes. Removed the secondary estimate caption and day/night heading.
 - Larger unframed rotating encouragement; expanded local clock, date and weather typography.
