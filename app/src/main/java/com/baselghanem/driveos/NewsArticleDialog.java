@@ -1,7 +1,16 @@
 package com.baselghanem.driveos;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ScrollView;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
@@ -23,7 +32,7 @@ final class NewsArticleDialog {
     private final Typeface arabic;
     private final BooleanSupplier canRead;
     private final Handler ui=new Handler(Looper.getMainLooper());
-    private AlertDialog active;
+    private Dialog active;
     NewsArticleDialog(Activity activity,Typeface arabic,BooleanSupplier canRead){
         this.activity=activity;this.arabic=arabic;this.canRead=canRead;
     }
@@ -31,27 +40,53 @@ final class NewsArticleDialog {
         if(!canRead.getAsBoolean()||activity.isFinishing()||activity.isDestroyed())return;
         if(!preview&&!JordanNewsFeed.local(item.url))return;
         close();
-        if(preview){
-            active=new AlertDialog.Builder(activity).setTitle(item.title)
-                .setMessage("هيدا مثال لطريقة عرض الخبر. على شاشة السيارة بيظهر الخبر من موقع الوكيل الاخباري.")
-                .setPositiveButton("اغلاق",null).create();
-            active.setOnDismissListener(d->active=null);active.show();
-            return;
-        }
-        LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
-        body.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        TextView info=new TextView(activity);info.setTypeface(arabic);info.setTextSize(15);
-        int p=Math.round(14*activity.getResources().getDisplayMetrics().density);
-        info.setPadding(p,p,p,p);info.setText(JordanNewsFeed.SOURCE+" · جاري فتح الصفحة الاصلية");
-        body.addView(info,new LinearLayout.LayoutParams(-1,-2));
+        Dialog dialog=new Dialog(activity);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        active=dialog;
+        dialog.setOnDismissListener(d->{ui.removeCallbacks(guard);if(active==dialog)active=null;});
+        LinearLayout surface=new LinearLayout(activity);
+        surface.setOrientation(LinearLayout.VERTICAL);
+        surface.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        surface.setBackground(rounded(0xff112129,20,0xff35615f));
+        surface.setClipToOutline(true);
+        LinearLayout mast=new LinearLayout(activity);
+        mast.setGravity(Gravity.CENTER_VERTICAL);
+        mast.setPadding(dp(18),dp(8),dp(18),dp(6));
+        TextView source=label(preview?"معاينة الخبر":JordanNewsFeed.SOURCE,14,0xff81dfd2);
+        mast.addView(source,new LinearLayout.LayoutParams(0,-2,1));
+        Button done=new Button(activity);
+        done.setText("اغلاق");done.setTypeface(arabic);
+        done.setTextSize(15);done.setTextColor(0xffeafff9);
+        done.setBackground(rounded(0xff234046,12,0xff4d8a84));
+        done.setMinHeight(dp(48));done.setContentDescription("اغلاق نافذة الخبر");
+        done.setOnClickListener(v->close());
+        mast.addView(done,new LinearLayout.LayoutParams(dp(100),dp(48)));
+        surface.addView(mast,new LinearLayout.LayoutParams(-1,-2));
+        TextView headline=label(item.title,24,0xfff0f7f7);
+        headline.setMaxLines(2);headline.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        headline.setPadding(dp(18),0,dp(18),dp(9));
+        surface.addView(headline,new LinearLayout.LayoutParams(-1,-2));
+        View divider=new View(activity);divider.setBackgroundColor(0xff3b7673);
+        surface.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        FrameLayout reader=new FrameLayout(activity);
+        surface.addView(reader,new LinearLayout.LayoutParams(-1,0,1));
+        ScrollView message=new ScrollView(activity);
+        message.setFillViewport(true);
+        TextView info=label(preview
+            ?"هي معاينة تجريبية لواجهة القراءة. على شاشة السيارة، بيظهر خبر الوكيل نفسه بهالمكان."
+            :"عم تفتح الصفحة الاصلية…",18,0xffc3d8d6);
+        info.setPadding(dp(20),dp(18),dp(20),dp(18));
+        message.addView(info,new ScrollView.LayoutParams(-1,-2));
+        reader.addView(message,new FrameLayout.LayoutParams(-1,-1));
+        dialog.setContentView(surface);
+        if(preview){show(dialog);return;}
         final WebView web;
         try{web=new WebView(activity);}catch(RuntimeException unavailable){
-            active=new AlertDialog.Builder(activity).setTitle(item.title)
-                .setMessage(fallback(item)).setPositiveButton("اغلاق",null).create();
-            active.setOnDismissListener(d->active=null);active.show();ui.post(guard);
+            info.setText(fallback(item));show(dialog);
             return;
         }
-        body.addView(web,new LinearLayout.LayoutParams(-1,0,1));
+        web.setVisibility(View.INVISIBLE);
+        reader.addView(web,new FrameLayout.LayoutParams(-1,-1));
         WebSettings settings=web.getSettings();
         settings.setJavaScriptEnabled(false);settings.setDomStorageEnabled(false);
         settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);
@@ -60,7 +95,7 @@ final class NewsArticleDialog {
         settings.setLoadWithOverviewMode(true);settings.setUseWideViewPort(true);
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         final Runnable timeout=()->{
-            web.stopLoading();web.setVisibility(View.GONE);info.setText(fallback(item));
+            web.stopLoading();web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);info.setText(fallback(item));
         };
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return true;}
@@ -73,7 +108,7 @@ final class NewsArticleDialog {
             }
             @Override public void onPageFinished(WebView view,String url){
                 ui.removeCallbacks(timeout);
-                if(web.getVisibility()==View.VISIBLE)info.setText(JordanNewsFeed.SOURCE+" · الصفحة الاصلية");
+                if(web.getVisibility()!=View.GONE){message.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);}
             }
             @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){
                 if(request.isForMainFrame())failed();
@@ -81,22 +116,38 @@ final class NewsArticleDialog {
             @Override public void onReceivedHttpError(WebView view,WebResourceRequest request,WebResourceResponse error){
                 if(request.isForMainFrame())failed();
             }
-            private void failed(){ui.removeCallbacks(timeout);web.setVisibility(View.GONE);info.setText(fallback(item));}
+            private void failed(){ui.removeCallbacks(timeout);web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);info.setText(fallback(item));}
         });
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(item.title).setView(body)
-            .setPositiveButton("اغلاق",null).create();
-        active=dialog;dialog.setOnDismissListener(d->{
-            ui.removeCallbacks(guard);ui.removeCallbacks(timeout);web.stopLoading();body.removeView(web);web.destroy();
+        dialog.setOnDismissListener(d->{
+            ui.removeCallbacks(guard);ui.removeCallbacks(timeout);web.stopLoading();reader.removeView(web);web.destroy();
             if(active==dialog)active=null;
         });
+        show(dialog);
+        ui.postDelayed(timeout,8500);web.loadUrl(item.url);
+    }
+    private void show(Dialog dialog){
         dialog.show();
-        if(dialog.getWindow()!=null){
+        Window window=dialog.getWindow();
+        if(window!=null){
             android.graphics.Rect screen=new android.graphics.Rect();
             activity.getWindow().getDecorView().getWindowVisibleDisplayFrame(screen);
-            dialog.getWindow().setLayout(Math.max(1,screen.width()-2*p),Math.max(1,screen.height()-2*p));
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setDimAmount(.62f);
+            window.setLayout(Math.min(dp(940),Math.max(1,screen.width()-2*dp(14))),
+                Math.max(1,screen.height()-2*dp(14)));
         }
-        ui.postDelayed(timeout,8500);web.loadUrl(item.url);
         ui.post(guard);
+    }
+    private int dp(int value){return Math.round(value*activity.getResources().getDisplayMetrics().density);}
+    private TextView label(String text,int size,int color){
+        TextView view=new TextView(activity);view.setText(text);view.setTypeface(arabic);
+        view.setTextSize(size);view.setTextColor(color);view.setTextDirection(View.TEXT_DIRECTION_RTL);
+        return view;
+    }
+    private GradientDrawable rounded(int fill,int radius,int border){
+        GradientDrawable shape=new GradientDrawable();shape.setColor(fill);
+        shape.setCornerRadius(dp(radius));shape.setStroke(dp(1),border);return shape;
     }
     private String fallback(NewsArticle item){
         return JordanNewsFeed.SOURCE+" · تعذر فتح الصفحة الاصلية"
@@ -112,6 +163,6 @@ final class NewsArticleDialog {
     void check(){if(active!=null&&!canRead.getAsBoolean())close();}
     void close(){
         ui.removeCallbacks(guard);
-        if(active!=null){AlertDialog dialog=active;active=null;dialog.dismiss();}
+        if(active!=null){Dialog dialog=active;active=null;dialog.dismiss();}
     }
 }

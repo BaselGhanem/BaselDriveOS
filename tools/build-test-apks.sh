@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 : "${BUILD_TOOLS:?}" "${ANDROID_JAR:?}" "${ZXING_JAR:?}" "${KEYSTORE:?}" "${KEYSTORE_PASSWORD:?}"
 w="$(mktemp -d)";trap 'rm -rf "$w"' EXIT
 for flavor in "${@:-automotive}"; do
- iscar=false;name="BASEL DRIVE Companion";label=Companion;version=0.5.12-test;code=17
- if [[ "$flavor" == automotive ]]; then iscar=true;name='BASEL DRIVE OS';label=Automotive;version=0.5.24-test;code=40; fi
+ iscar=false;name="BASEL DRIVE Companion";label=Companion;version=0.5.13-test;code=18
+ if [[ "$flavor" == automotive ]]; then iscar=true;name='BASEL DRIVE OS';label=Automotive;version=0.5.25-test;code=41; fi
  notes="app/src/main/assets/release-notes/$flavor/$version.txt"
  [[ -s "$notes" ]] || { echo "Missing release notes: $notes" >&2; exit 1; }
  out="downloads/$version";mkdir -p "$out"

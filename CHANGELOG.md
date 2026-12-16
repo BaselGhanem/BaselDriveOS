@@ -1,3 +1,7 @@
+## 0.5.25-test - Car / 0.5.13-test - Companion
+- Redesigned the news reader with a fixed close control, source header and larger title. Reading does not depend on vehicle speed; navigation guidance and Sakinah retain priority.
+- Added coordinated, distinct Automotive and Companion launcher icons.
+
 ## 0.5.24-test - Car / 0.5.12-test - Companion
 - Tap the moving text of a specific Jordan headline to open that article from the original Alwakeel page in an in-app popup. The car requires a fresh stopped-speed signal and no ongoing navigation, and closes the article if that stops being true.
 - The phone's car preview demonstrates the same interaction with clearly marked fictional news, with no network needed.

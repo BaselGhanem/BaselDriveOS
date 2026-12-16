@@ -30,7 +30,6 @@ final class DriveDashboard {
     private final TextView brand;
     private final JordanNews news;
     private final JordanNewsTicker headlines;
-    private final StationaryNewsGate newsGate=new StationaryNewsGate();
     private final NewsArticleDialog newsArticle;
     private final LinearLayout newsBar,verseBar;
     private final TextView tickerSource;
@@ -372,13 +371,13 @@ final class DriveDashboard {
         pipDistance.setVisibility(distance.isEmpty()?View.GONE:View.VISIBLE);
         pipEta.setText(eta);pipEta.setVisibility(eta.isEmpty()?View.GONE:View.VISIBLE);
     }
-    void closeNewsArticle(){newsGate.reset();newsArticle.close();}
-    void clearTrip(){trips.clear();tripVoice.clear();presentation.clear();spokenTurns.clear();speedHold.clear();newsGate.reset();newsArticle.check();arrivalCountdown.clear();arrivalLogged=false;renderSpeed();}
+    void closeNewsArticle(){newsArticle.close();}
+    void clearTrip(){trips.clear();tripVoice.clear();presentation.clear();spokenTurns.clear();speedHold.clear();newsArticle.check();arrivalCountdown.clear();arrivalLogged=false;renderSpeed();}
     void close(){newsArticle.close();if(news!=null)news.close();sakinah.close();spokenTurns.close();travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
         trips.lost();tripVoice.lost();spokenTurns.suspend();phoneOnline=false;requestSlot="";travelPrayer.hide();shortcuts.setVisibility(View.GONE);
         latest=new JSONObject();battery.setText("—%");batteryGlyph.update(-1,false);
-        arrivalCountdown.pause();largeCountdown=false;tripTitle.setTextSize(20*scale);tripTitle.setTextDirection(View.TEXT_DIRECTION_LOCALE);tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");tripDetail.setVisibility(View.VISIBLE);clearArrivalStats();speedHold.missing();newsGate.reset();newsArticle.check();renderSpeed();navTitle.setText("بانتظار الهاتف");navTitle.setVisibility(View.VISIBLE);navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null,trips.panel(false,false,false));
+        arrivalCountdown.pause();largeCountdown=false;tripTitle.setTextSize(20*scale);tripTitle.setTextDirection(View.TEXT_DIRECTION_LOCALE);tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");tripDetail.setVisibility(View.VISIBLE);clearArrivalStats();speedHold.missing();newsArticle.check();renderSpeed();navTitle.setText("بانتظار الهاتف");navTitle.setVisibility(View.VISIBLE);navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null,trips.panel(false,false,false));
     }
     void data(JSONObject d){
         latest=d;phoneOnline=true;
@@ -389,7 +388,6 @@ final class DriveDashboard {
         double speed=d.optDouble("speedKmh",Double.NaN);
         long age=d.optLong("ageSeconds",Long.MAX_VALUE),now=android.os.SystemClock.elapsedRealtime();
         speedHold.packet(speed,age,now);
-        newsGate.packet(speed,age,now);
         renderSpeed();
         refreshNavigation();newsArticle.check();
     }
@@ -741,12 +739,11 @@ final class DriveDashboard {
         refreshHeader();
     }
     private boolean canReadNews(){
-        return !inPip&&!sakinahPlaying&&root.isShown()&&(preview||
-            phoneOnline&&!trips.active()&&newsGate.ready(android.os.SystemClock.elapsedRealtime()));
+        return NewsArticleVisibility.allowed(root.isShown(),inPip,sakinahPlaying,!preview&&trips.active());
     }
     private void openNewsArticle(NewsArticle article){
         if(!canReadNews()){
-            Toast.makeText(a,"الخبر بيفتح لما توقف وتنهي الملاحة",Toast.LENGTH_SHORT).show();return;
+            Toast.makeText(a,"ارجع من الملاحة عشان تفتح الخبر",Toast.LENGTH_SHORT).show();return;
         }
         newsArticle.open(article,preview);
     }

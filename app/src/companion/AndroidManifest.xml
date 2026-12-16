@@ -8,7 +8,7 @@
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
  <uses-feature android:name="android.hardware.microphone" android:required="false"/>
- <application>
+ <application android:icon="@mipmap/ic_companion_launcher" android:roundIcon="@mipmap/ic_companion_launcher">
  <activity android:name="com.baselghanem.driveos.VehiclePreviewActivity" android:exported="false"
    android:screenOrientation="sensorLandscape" android:excludeFromRecents="true"/>
  <activity android:name="com.baselghanem.driveos.VoiceStudioActivity" android:exported="false"/>
