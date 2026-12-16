@@ -41,3 +41,21 @@ While parked, update both APKs over existing installations. Pair once, enable pr
 - Open connection settings, connect to the hotspot and scan a new QR while parked. After a valid packet the dashboard should unlock and the QR should disappear.
 - Toggle the hotspot off and back on. Drive OS should lock after it detects a real link loss, then unlock on the saved session without requiring a reset. Android Back/home must still work.
 - Pairing/settings are not presented inside the navigation PiP window; no PiP can be started from a disconnected dashboard.
+
+### Installed release notes
+
+For each release, add an UTF-8 user-facing changelog at
+`app/src/main/assets/release-notes/<automotive or companion>/<versionName>.txt`.
+Use the flavor's precise installed version name; never reuse an older file for a
+new version. Include a short Arabic line per change. Both Gradle and the signed
+command-line build package the common assets. Missing notes suppress the popup
+instead of showing stale text.
+
+Install the previous signed build, then upgrade in place without clearing data.
+The Companion must show the new notes on its first foreground open, even with no
+internet. On the car build, establish a local connection and a current stopped
+GPS sample with navigation off, then confirm the notes appear. Moving, stale
+speed, lost connection, active guidance, or PiP defer the dialog without marking
+it read. Backgrounding before acknowledging should also defer it. Tap "تمام",
+restart, and verify the same version does not show again. Install another update
+and verify that version's notes show. No network clock is needed.

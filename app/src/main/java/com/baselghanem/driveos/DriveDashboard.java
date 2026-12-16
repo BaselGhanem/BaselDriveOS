@@ -22,7 +22,7 @@ final class DriveDashboard {
     private final Activity a;
     private final boolean preview;
     private final Runnable previewHome,previewNav;
-    private java.util.List<String> previewHeadlines=java.util.Collections.emptyList();
+    private java.util.List<NewsArticle> previewHeadlines=java.util.Collections.emptyList();
     private final LinearLayout root;
     private final FrameLayout shell;
     private final SakinahPanel sakinah;
@@ -30,6 +30,8 @@ final class DriveDashboard {
     private final TextView brand;
     private final JordanNews news;
     private final JordanNewsTicker headlines;
+    private final StationaryNewsGate newsGate=new StationaryNewsGate();
+    private final NewsArticleDialog newsArticle;
     private final LinearLayout newsBar,verseBar;
     private final TextView tickerSource;
     private final FrameLayout headerContent;
@@ -128,7 +130,8 @@ final class DriveDashboard {
         newsBar=row();verseBar=row();
         FrameLayout tickerViewport=new FrameLayout(a);
         tickerBar.addView(tickerViewport,new LinearLayout.LayoutParams(0,-1,1));
-        headlines=new JordanNewsTicker(a,arabic);
+        newsArticle=new NewsArticleDialog(a,arabic,this::canReadNews);
+        headlines=new JordanNewsTicker(a,arabic,this::openNewsArticle);
         headlines.setPadding(dp(6),0,dp(8),0);
         newsBar.addView(headlines,new LinearLayout.LayoutParams(-1,-1));
         sakinahVerse=new SakinahTicker(a,arabic);
@@ -349,7 +352,7 @@ final class DriveDashboard {
     boolean inNavigationPip(){return inPip;}
     void navigationPip(boolean active){
         inPip=active;
-        if(active){travelPrayer.hide();sakinah.hide();shell.bringChildToFront(pipCard);}
+        if(active){newsArticle.close();travelPrayer.hide();sakinah.hide();shell.bringChildToFront(pipCard);}
         root.setVisibility(active?View.GONE:View.VISIBLE);
         if(!active)root.bringToFront();
         pipCard.setVisibility(active?View.VISIBLE:View.GONE);
@@ -369,12 +372,13 @@ final class DriveDashboard {
         pipDistance.setVisibility(distance.isEmpty()?View.GONE:View.VISIBLE);
         pipEta.setText(eta);pipEta.setVisibility(eta.isEmpty()?View.GONE:View.VISIBLE);
     }
-    void clearTrip(){trips.clear();tripVoice.clear();presentation.clear();spokenTurns.clear();speedHold.clear();arrivalCountdown.clear();arrivalLogged=false;renderSpeed();}
-    void close(){if(news!=null)news.close();sakinah.close();spokenTurns.close();travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
+    void closeNewsArticle(){newsGate.reset();newsArticle.close();}
+    void clearTrip(){trips.clear();tripVoice.clear();presentation.clear();spokenTurns.clear();speedHold.clear();newsGate.reset();newsArticle.check();arrivalCountdown.clear();arrivalLogged=false;renderSpeed();}
+    void close(){newsArticle.close();if(news!=null)news.close();sakinah.close();spokenTurns.close();travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
         trips.lost();tripVoice.lost();spokenTurns.suspend();phoneOnline=false;requestSlot="";travelPrayer.hide();shortcuts.setVisibility(View.GONE);
         latest=new JSONObject();battery.setText("—%");batteryGlyph.update(-1,false);
-        arrivalCountdown.pause();largeCountdown=false;tripTitle.setTextSize(20*scale);tripTitle.setTextDirection(View.TEXT_DIRECTION_LOCALE);tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");tripDetail.setVisibility(View.VISIBLE);clearArrivalStats();speedHold.missing();renderSpeed();navTitle.setText("بانتظار الهاتف");navTitle.setVisibility(View.VISIBLE);navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null,trips.panel(false,false,false));
+        arrivalCountdown.pause();largeCountdown=false;tripTitle.setTextSize(20*scale);tripTitle.setTextDirection(View.TEXT_DIRECTION_LOCALE);tripTitle.setText("بانتظار اتصال الهاتف");tripDetail.setText("بتظهر معلومات الرحلة بعد الاتصال");tripDetail.setVisibility(View.VISIBLE);clearArrivalStats();speedHold.missing();newsGate.reset();newsArticle.check();renderSpeed();navTitle.setText("بانتظار الهاتف");navTitle.setVisibility(View.VISIBLE);navDetail.setText("تتم المزامنة عند الاتصال");showCue(null,null,trips.panel(false,false,false));
     }
     void data(JSONObject d){
         latest=d;phoneOnline=true;
@@ -382,9 +386,12 @@ final class DriveDashboard {
         batteryGlyph.update(p,d.optBoolean("charging"));
         if(d.has("lat")&&d.has("lon")&&live!=null&&d.optLong("ageSeconds",Long.MAX_VALUE)<=60)
             live.setLocation(d.optDouble("lat"),d.optDouble("lon"));
-        speedHold.packet(d.optDouble("speedKmh",Double.NaN),d.optLong("ageSeconds",Long.MAX_VALUE),android.os.SystemClock.elapsedRealtime());
+        double speed=d.optDouble("speedKmh",Double.NaN);
+        long age=d.optLong("ageSeconds",Long.MAX_VALUE),now=android.os.SystemClock.elapsedRealtime();
+        speedHold.packet(speed,age,now);
+        newsGate.packet(speed,age,now);
         renderSpeed();
-        refreshNavigation();
+        refreshNavigation();newsArticle.check();
     }
 
     private void renderSpeed(){
@@ -466,8 +473,9 @@ final class DriveDashboard {
     }
     void previewContext(PrayerScene scene,String name,String time,String remaining,boolean verse){
         if(!preview)return;
-        previewHeadlines=java.util.Arrays.asList("عنوان تجريبي: نشاطات ثقافية في عمان",
-            "عنوان تجريبي: فعاليات للشباب في المحافظات","عنوان تجريبي: افتتاح معرض للمنتجات المحلية");
+        previewHeadlines=java.util.Arrays.asList(NewsArticle.preview("عنوان تجريبي: نشاطات ثقافية في عمان"),
+            NewsArticle.preview("عنوان تجريبي: فعاليات للشباب في المحافظات"),
+            NewsArticle.preview("عنوان تجريبي: افتتاح معرض للمنتجات المحلية"));
         weatherTitle.setText("18°  صافي");weatherDetail.setText("عمان · المحسوسة 16°");weatherGlyph.update(0,1);
         prayerBackdrop.setScene(scene);prayerTitle.setText(name);prayerTime.setText(time);prayerDetail.setText(remaining);
         showSakinahVerse(verse,verse?new SakinahTicker.Sample("112:1","قُلْ هُوَ اللَّهُ أَحَدٌ",950,6000,1f):null);
@@ -732,8 +740,19 @@ final class DriveDashboard {
         sakinahVerse.render(playing?verse:null);
         refreshHeader();
     }
+    private boolean canReadNews(){
+        return !inPip&&!sakinahPlaying&&root.isShown()&&(preview||
+            phoneOnline&&!trips.active()&&newsGate.ready(android.os.SystemClock.elapsedRealtime()));
+    }
+    private void openNewsArticle(NewsArticle article){
+        if(!canReadNews()){
+            Toast.makeText(a,"الخبر بيفتح لما توقف وتنهي الملاحة",Toast.LENGTH_SHORT).show();return;
+        }
+        newsArticle.open(article,preview);
+    }
     private void refreshHeader(){
-        java.util.List<String> items=preview?previewHeadlines:news.visible();
+        newsArticle.check();
+        java.util.List<NewsArticle> items=preview?previewHeadlines:news.visible();
         DriveHeaderMode mode=DriveHeaderMode.choose(sakinahPlaying,!items.isEmpty());
         headlines.headlines(items);
         visibility(newsBar,mode==DriveHeaderMode.NEWS);

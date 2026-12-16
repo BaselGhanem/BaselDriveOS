@@ -48,6 +48,20 @@ public class MainActivity extends Activity {
     private SurfaceView preview;
     private String pendingCode;
     private AppUpdater updater;
+    private ReleaseNotesDialog releaseNotes;
+    private final SpeedHold releaseNotesSpeed = new SpeedHold();
+    private boolean releaseNotesActive, releaseNotesNav;
+    private final Runnable releaseNotesRecheck = this::refreshReleaseNotes;
+    private void refreshReleaseNotes() {
+        if(releaseNotes==null)return;
+        boolean safe=!BuildConfig.IS_CAR || (dashboard!=null && !dashboard.inNavigationPip()
+            && ReleaseNotes.carSafe(linked,releaseNotesNav,releaseNotesSpeed.at(android.os.SystemClock.elapsedRealtime())));
+        releaseNotes.update(releaseNotesActive,safe);
+        View decor=getWindow().getDecorView();
+        decor.removeCallbacks(releaseNotesRecheck);
+        // Revoke the stationary approval when a packet becomes stale, even when no packet arrives.
+        if(BuildConfig.IS_CAR&&releaseNotes.showing())decor.postDelayed(releaseNotesRecheck,250);
+    }
     private DriveDashboard dashboard;
     private CompanionDashboard companion;
     private ScrollView setupView;
@@ -77,6 +91,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
+        releaseNotes=new ReleaseNotesDialog(this);
         if(BuildConfig.IS_CAR){applyCarImmersive();initCar();return;}
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         LinearLayout layout=new LinearLayout(this);
@@ -239,6 +254,10 @@ public class MainActivity extends Activity {
         runOnUiThread(()->{
             if(closed||dashboard==null||epoch!=pairEpoch||!linked)return;
             dashboard.data(d);
+            releaseNotesSpeed.packet(d.optDouble("speedKmh",Double.NaN),
+                d.optLong("ageSeconds",Long.MAX_VALUE),android.os.SystemClock.elapsedRealtime());
+            releaseNotesNav=d.optBoolean("navActive",true);
+            refreshReleaseNotes();
             if(carSetupVisible&&carSettings.pairingSelected()&&carSettings.qr.hasCode())showDash();
             else refreshCarGate();
         });
@@ -247,6 +266,7 @@ public class MainActivity extends Activity {
         navPrompt.set(null);linked=false;
         runOnUiThread(()->{
             if(closed||dashboard==null||linked)return;
+            releaseNotesSpeed.clear();refreshReleaseNotes();
             dashboard.offline("بانتظار الاتصال");dashboard.closeSakinah();
             if(carPrefs().contains("token"))carSettings.message("بانتظار رجوع اتصال Companion على نفس الشبكة.");
             refreshCarGate();
@@ -429,6 +449,7 @@ public class MainActivity extends Activity {
         super.onPictureInPictureModeChanged(inPip,config);
         if(!BuildConfig.IS_CAR||dashboard==null)return;
         dashboard.navigationPip(inPip);
+        refreshReleaseNotes();
         if(!inPip)applyCarImmersive();
         refreshCarGate();
     }
@@ -453,6 +474,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
+        releaseNotesActive=true;refreshReleaseNotes();
         if(BuildConfig.IS_CAR){applyCarImmersive();refreshCarGate();}
         if(!BuildConfig.IS_CAR){
             PhoneDestinations.visible(this);
@@ -463,6 +485,8 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onPause(){
+        releaseNotesActive=false;refreshReleaseNotes();
+        if(dashboard!=null)dashboard.closeNewsArticle();
         if(!BuildConfig.IS_CAR)PhoneDestinations.hidden(this);
         super.onPause();releaseCamera();if(scanning){scanning=false;scanPanel.setVisibility(View.GONE);connect.setEnabled(true);}
         if(syncReceiverRegistered){unregisterReceiver(syncStatus);syncReceiverRegistered=false;}

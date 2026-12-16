@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 /** Revalidate the fixed publisher feed. No location or pairing data sent. */
 final class JordanNews {
@@ -25,18 +26,21 @@ final class JordanNews {
     private int failures;
     private boolean running,busy;
     private String etag,modified;
-    private List<String> titles=Collections.emptyList();
+    private List<NewsArticle> titles=Collections.emptyList();
     JordanNews(Context c,Runnable changed){
         this.changed=changed;cache=c.getSharedPreferences("jordan_news",Context.MODE_PRIVATE);
         fetched=cache.getLong("checked",0);
         etag=cache.getString("etag","");modified=cache.getString("modified","");
         try{
-            JSONArray a=new JSONArray(cache.getString("headlines","[]"));List<String> saved=new ArrayList<>();
-            for(int i=0;i<a.length()&&i<JordanNewsFeed.MAX_HEADLINES;i++)saved.add(a.getString(i));
+            JSONArray a=new JSONArray(cache.getString("articles_v2","[]"));List<NewsArticle> saved=new ArrayList<>();
+            for(int i=0;i<a.length()&&i<JordanNewsFeed.MAX_HEADLINES;i++){
+                JSONObject article=a.getJSONObject(i);String url=article.getString("url");
+                if(JordanNewsFeed.local(url))saved.add(new NewsArticle(article.getString("title"),url,article.optString("excerpt")));
+            }
             titles=saved;
         }catch(Exception ignored){}
     }
-    List<String> visible(){
+    List<NewsArticle> visible(){
         long age=System.currentTimeMillis()-fetched;
         return age>=0&&age<=EXPIRE?titles:Collections.emptyList();
     }
@@ -66,7 +70,7 @@ final class JordanNews {
         return v==null||v.length()>240||v.indexOf('\r')>=0||v.indexOf('\n')>=0?"":v;
     }
     private void fetch(String knownTag,String knownModified){
-        List<String> result=Collections.emptyList();
+        List<NewsArticle> result=Collections.emptyList();
         String serverTag="",serverModified="";
         long requested=0;
         boolean unchanged=false;
@@ -89,12 +93,12 @@ final class JordanNews {
                             if(bytes.size()+n>JordanNewsFeed.LIMIT)throw new IOException("RSS too large");
                             bytes.write(buffer,0,n);
                         }
-                        result=JordanNewsFeed.parse(bytes.toString("UTF-8"));
+                        result=JordanNewsFeed.articles(bytes.toString("UTF-8"));
                     }
                 }
             }finally{c.disconnect();}
         }catch(Exception ignored){}
-        List<String> fresh=result;
+        List<NewsArticle> fresh=result;
         boolean notModified=unchanged;
         String newTag=serverTag,newModified=serverModified;
         long wait=requested;
@@ -108,7 +112,13 @@ final class JordanNews {
                 SharedPreferences.Editor edit=cache.edit().putLong("checked",fetched);
                 if(!fresh.isEmpty()){
                     titles=fresh;etag=newTag;modified=newModified;
-                    edit.putString("headlines",new JSONArray(fresh).toString()).putString("etag",etag).putString("modified",modified);
+                    JSONArray saved=new JSONArray();
+                    for(NewsArticle article:fresh){
+                        JSONObject item=new JSONObject();
+                        try{item.put("title",article.title).put("url",article.url).put("excerpt",article.excerpt);saved.put(item);}
+                        catch(org.json.JSONException ignored){}
+                    }
+                    edit.putString("articles_v2",saved.toString()).remove("headlines").putString("etag",etag).putString("modified",modified);
                 }
                 edit.apply();
             }

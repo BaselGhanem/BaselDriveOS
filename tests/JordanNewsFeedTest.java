@@ -20,6 +20,17 @@ public final class JordanNewsFeedTest {
             local+international+spoof+similarlyNamed+assembly+local+"</channel></rss>";
         List<String> h=JordanNewsFeed.parse(xml);
         if(!h.equals(Arrays.asList("عنوان محلي & مهم","تصريح جديد من مجلس النواب")))throw new AssertionError(h);
+        java.util.List<NewsArticle> entries=JordanNewsFeed.articles(xml);
+        if(!entries.get(0).url.equals(host+"/Section_1/news")||
+            !entries.get(0).excerpt.equals("لا تعرض نص المقال"))
+            throw new AssertionError("Canonical publisher identity and excerpt must be retained");
+        if(!JordanNewsFeed.excerpt("<![CDATA[عنوان <strong>وصف</strong>]]>...<a href='x'>more</a>").equals("عنوان وصف"))
+            throw new AssertionError("RSS wrapping and markup must not leak into excerpt");
+        if(JordanNewsFeed.local("http://www.alwakeelnews.com/Section_1/news")||
+            JordanNewsFeed.source("https://www.alwakeelnews.com@other.example/Section_1/news")||
+            JordanNewsFeed.source("file:///Section_1/news")||
+            JordanNewsFeed.source("https://www.alwakeelnews.com.evil.example/Section_1/news"))
+            throw new AssertionError("Only exact publisher HTTPS origin is safe");
         try{
             JordanNewsFeed.parse("<!DOCTYPE rss SYSTEM 'file:///tmp/not-a-feed'><rss/>");
             throw new AssertionError("must reject DTD");

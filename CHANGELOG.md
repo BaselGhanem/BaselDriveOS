@@ -1,3 +1,9 @@
+## 0.5.24-test - Car / 0.5.12-test - Companion
+- Tap the moving text of a specific Jordan headline to open that article from the original Alwakeel page in an in-app popup. The car requires a fresh stopped-speed signal and no ongoing navigation, and closes the article if that stops being true.
+- The phone's car preview demonstrates the same interaction with clearly marked fictional news, with no network needed.
+- The installed versions include exact offline release notes. Each flavor shows them on first eligible opening after updating and remembers acknowledgment for that installed version.
+- Both APKs use the existing compatible upgrade signature. Physical car screen and phone were not tested.
+
 ## 0.5.23-test - Car / 0.5.11-test - Companion
 - Sakinah and the news ticker now share their Almarai type, pale teal color, size and header treatment. Verses stay synchronized to the recitation rather than looping independently.
 - Replaced generic encouragement with 24 short original day/night jokes. The car rotates the jokes every 45 seconds and rechecks the curated project feed hourly; no live X feed or credentials.
