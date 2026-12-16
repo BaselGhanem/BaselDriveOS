@@ -22,6 +22,7 @@ final class CarSettingsView {
         TEXT=0xfff1f8fc, MUTED=0xffbfd4dc, MINT=0xff9cf0da, INK=0xff09251f;
     final ScrollView root;
     final Button qrButton,reconnect,back,stop,shareDiagnostics,update;
+    final android.widget.Switch tripVoiceMute;
     final TextView status,gateStatus,connectionBadge;
     final FrameLayout gate;
     final CarPairCodeView qr;
@@ -77,6 +78,15 @@ final class CarSettingsView {
         TextView brand=text("BASEL DRIVE OS",compact?12:15,MINT,true);
         brand.setLetterSpacing(.10f);brand.setTextDirection(View.TEXT_DIRECTION_LTR);title.addView(brand);
         put(page,title,0);
+        tripVoiceMute=new android.widget.Switch(c);
+        tripVoiceMute.setText("كتم صوت بداية الرحلة والوصول");
+        tripVoiceMute.setTextColor(TEXT);
+        tripVoiceMute.setTextSize(compact?14:17);
+        tripVoiceMute.setTypeface(face);
+        tripVoiceMute.setMinHeight(dp(48));
+        tripVoiceMute.setPadding(dp(8),0,dp(8),0);
+        tripVoiceMute.setEnabled(!preview);
+        put(page,tripVoiceMute,6);
         LinearLayout tabBar=row();
         String[] names={"الاقتران","التحديثات","تشخيص الشاشة","قطع الربط"};
         for(int i=0;i<tabs.length;i++){

@@ -1,3 +1,9 @@
+## 0.5.26-test - Car / 0.5.14-test - Companion
+- Articles open with dashboard navigation active: the wide reader leaves the main maneuver area visible, and a narrow reader carries a live guidance strip.
+- Added a persistent vehicle settings mute for personal trip recordings only.
+- Gave the cockpit cards distinct colors and subtle alternate faces for real clock, weather and prayer information. Auto flips run when parked or in the demo, never on speed, maneuver or ETA.
+- Manual update checks request a fresh manifest. Both versions include offline release notes.
+
 ## 0.5.25-test - Car / 0.5.13-test - Companion
 - Redesigned the news reader with a fixed close control, source header and larger title. Reading does not depend on vehicle speed; navigation guidance and Sakinah retain priority.
 - Added coordinated, distinct Automotive and Companion launcher icons.

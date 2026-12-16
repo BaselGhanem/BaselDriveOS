@@ -181,6 +181,8 @@ public class MainActivity extends Activity {
         carSettings.shareDiagnostics.setOnClickListener(v->startActivity(Diagnostics.shareIntent(this)));
         carSettings.update.setOnClickListener(v->updater.resumeInstall());
         dashboard=new DriveDashboard(this,this::showSetup,()->Toast.makeText(this,"شغل الملاحة في خرائط Google على الهاتف لتصل الارشادات الى الشاشة",Toast.LENGTH_LONG).show(),this::requestPhoneNavigation);
+        carSettings.tripVoiceMute.setChecked(dashboard.tripVoiceMuted());
+        carSettings.tripVoiceMute.setOnCheckedChangeListener((button,muted)->dashboard.setTripVoiceMuted(muted));
         carRoot=new FrameLayout(this);
         carRoot.addView(dashboard.view(),new FrameLayout.LayoutParams(-1,-1));
         carRoot.addView(carSettings.gate,new FrameLayout.LayoutParams(-1,-1));

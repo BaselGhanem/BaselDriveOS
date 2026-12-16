@@ -1,8 +1,13 @@
 package com.baselghanem.driveos;
 
-/** Keep active directions and Sakinah above articles; article availability is independent of GPS speed. */
+/** News can coexist with dashboard directions, but never replaces Sakinah or enters PiP. */
 final class NewsArticleVisibility {
-    static boolean allowed(boolean dashboard,boolean pip,boolean sakinah,boolean navigation){
-        return dashboard&&!pip&&!sakinah&&!navigation;
+    static boolean allowed(boolean dashboard,boolean pip,boolean sakinah){
+        return dashboard&&!pip&&!sakinah;
+    }
+    static int sideWidth(int screenWidth,int screenHeight,int roomBesideNavigation,
+                         int minimumWidth,int maximumWidth){
+        return screenWidth>screenHeight&&roomBesideNavigation>=minimumWidth
+            ?Math.min(roomBesideNavigation,maximumWidth):0;
     }
 }

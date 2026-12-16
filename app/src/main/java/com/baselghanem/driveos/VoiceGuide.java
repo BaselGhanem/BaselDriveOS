@@ -22,6 +22,8 @@ final class VoiceGuide {
     }
     boolean enabled(){return prefs.getBoolean("enabled",false);}
     void setEnabled(boolean enabled){prefs.edit().putBoolean("enabled",enabled).apply();}
+    boolean tripVoiceMuted(){return prefs.getBoolean("trip_voice_muted",false);}
+    void setTripVoiceMuted(boolean muted){prefs.edit().putBoolean("trip_voice_muted",muted).apply();}
     File file(VoiceSlot d){return new File(dir,d.name()+".m4a");}
     String revision(VoiceSlot d){
         return file(d).isFile()?prefs.getString("clip."+d.name(),""):"";

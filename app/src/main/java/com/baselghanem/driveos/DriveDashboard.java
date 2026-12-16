@@ -31,6 +31,7 @@ final class DriveDashboard {
     private final JordanNews news;
     private final JordanNewsTicker headlines;
     private final NewsArticleDialog newsArticle;
+    private final View navigationSurface;
     private final LinearLayout newsBar,verseBar;
     private final TextView tickerSource;
     private final FrameLayout headerContent;
@@ -59,6 +60,11 @@ final class DriveDashboard {
     private final TextView expectedEta,initialEta,etaChange,encouragement,prayerTime;
     private final View etaChangeCell;
     private final PrayerBackdrop prayerBackdrop;
+    private final CockpitTileCycle tileCycle=new CockpitTileCycle();
+    private final CockpitFlipTile clockTile,weatherTile,prayerTile;
+    private final TextView clockBack,weatherBack,prayerBack,prayerBackDetail;
+    private final SimpleDateFormat fullDateFmt=new SimpleDateFormat("dd / MM / yyyy",Locale.US);
+
     private long encouragementSlot=Long.MIN_VALUE;
     private final DriveJokeFeed jokeFeed;
     private BatteryGlyph batteryGlyph;
@@ -129,7 +135,8 @@ final class DriveDashboard {
         newsBar=row();verseBar=row();
         FrameLayout tickerViewport=new FrameLayout(a);
         tickerBar.addView(tickerViewport,new LinearLayout.LayoutParams(0,-1,1));
-        newsArticle=new NewsArticleDialog(a,arabic,this::canReadNews);
+        newsArticle=new NewsArticleDialog(a,arabic,this::canReadNews,trips::active,
+            ()->navigationSurface(),this::articleNavigationStatus);
         headlines=new JordanNewsTicker(a,arabic,this::openNewsArticle);
         headlines.setPadding(dp(6),0,dp(8),0);
         newsBar.addView(headlines,new LinearLayout.LayoutParams(-1,-1));
@@ -176,13 +183,13 @@ final class DriveDashboard {
         LinearLayout scenic=column();
         LinearLayout.LayoutParams scene=wide?new LinearLayout.LayoutParams(0,-1,1.23f):new LinearLayout.LayoutParams(-1,dp(332));
         if(wide)scene.leftMargin=dp(12);else scene.topMargin=dp(12);body.addView(scenic,scene);
-        FrameLayout visual=new FrameLayout(a);
+        FrameLayout visual=new FrameLayout(a);navigationSurface=visual;
         gauge=new Gauge(a);
         visual.addView(gauge,new FrameLayout.LayoutParams(-1,-1));
         gpsSource=text("GPS  •  من الهاتف",12,0xffdcf5f4,true);
         gpsSource.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams sy=new FrameLayout.LayoutParams(-1,dp(31),Gravity.BOTTOM);visual.addView(gpsSource,sy);
-        cuePanel=new FrameLayout(a);cuePanel.setBackground(panel(20,0xff102e34,0xff08171e,0xff35656b));
+        cuePanel=new FrameLayout(a);cuePanel.setBackground(panel(20,0xff103337,0xff071a20,0xff39736e));
         LinearLayout cueStack=column();cueStack.setGravity(Gravity.CENTER);cueStack.setPadding(dp(8),dp(10),dp(8),dp(12));
         cuePanel.addView(cueStack,new FrameLayout.LayoutParams(-1,-1));
         cueText=text("",wide&&h<430?31:37,WHITE,true);
@@ -203,7 +210,8 @@ final class DriveDashboard {
         LinearLayout center=column();
         LinearLayout.LayoutParams cp=wide?new LinearLayout.LayoutParams(0,-1,1.35f):new LinearLayout.LayoutParams(-1,-2);
         if(wide)cp.leftMargin=dp(12);else cp.topMargin=dp(12);body.addView(center,cp);
-        LinearLayout hero=card(0xff193638,0xff0b1d22);
+        LinearLayout hero=card(0xff282843,0xff111522);
+        hero.setBackground(panel(20,0xff282843,0xff111522,0xff494866));
         hero.setGravity(Gravity.TOP);
         navTitle=text("لا توجد رحلة نشطة",wide&&h<430?25:33,WHITE,true);
         navTitle.setIncludeFontPadding(false);navTitle.setMaxLines(2);
@@ -256,10 +264,11 @@ final class DriveDashboard {
         LinearLayout.LayoutParams radioSize=new LinearLayout.LayoutParams(0,-1,1);
         radioSize.leftMargin=dp(3);radioSize.rightMargin=dp(3);
         quick.addView(radio,radioSize);
-        LinearLayout location=card(0xff1b343a,0xff0a1922);
+        LinearLayout location=card(0xff33271b,0xff171713);
+        location.setBackground(panel(20,0xff33271b,0xff171713,0xff725839));
         location.setPadding(dp(10),dp(6),dp(10),dp(6));
         LinearLayout countdownRow=row();countdownRow.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        TextView arrivalLabel=arrivalLine("باقي للوصول",18,TEAL,true);
+        TextView arrivalLabel=arrivalLine("باقي للوصول",18,0xfff0cc98,true);
         countdownRow.addView(arrivalLabel,new LinearLayout.LayoutParams(0,-2,1));
         tripTitle=arrivalLine("ما في رحلة نشطة",20,WHITE,true);
         tripTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
@@ -282,22 +291,30 @@ final class DriveDashboard {
         LinearLayout right=column();
         LinearLayout.LayoutParams rp=wide?new LinearLayout.LayoutParams(0,-1,.94f):new LinearLayout.LayoutParams(-1,-2);
         if(wide)rp.leftMargin=dp(12);else rp.topMargin=dp(12);body.addView(right,rp);
-        LinearLayout time=card(0xff183b49,0xff0a1825);
+        LinearLayout time=premiumTile(0xff282117,0xff131417,0xff705a37);
         time.setGravity(Gravity.CENTER);
-        clock=glanceLine("--:--:--",52,WHITE,true,Gravity.CENTER);
+        clock=glanceLine("--:--:--",52,0xffffdfaa,true,Gravity.CENTER);
         clock.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));clock.setTextDirection(View.TEXT_DIRECTION_LTR);
         fitLine(clock,30,52);
         addLine(time,clock);
-        date=glanceLine("",21,0xffd5edf4,true,Gravity.CENTER);fitLine(date,15,21);addLine(time,date);
-        right.addView(time,wide?new LinearLayout.LayoutParams(-1,0,1.04f):new LinearLayout.LayoutParams(-1,-2));
+        date=glanceLine("",21,0xffe1c8a7,true,Gravity.CENTER);fitLine(date,15,21);addLine(time,date);
+        LinearLayout calendarFace=premiumTile(0xff2e271e,0xff131417,0xff705a37);
+        clockBack=tileValue(calendarFace,"التاريخ الميلادي",0xffffdfaa,31);
+        clockBack.setTextDirection(View.TEXT_DIRECTION_LTR);
+        clockTile=new CockpitFlipTile(a,time,calendarFace);clockTile.fillFront(wide);
+        right.addView(clockTile,wide?new LinearLayout.LayoutParams(-1,0,1.04f):new LinearLayout.LayoutParams(-1,-2));
 
-        LinearLayout weather=card(0xff144139,0xff091f23);
+        LinearLayout weather=premiumTile(0xff12302c,0xff101a1c,0xff3d665b);
         LinearLayout weatherRow=row();
         weatherGlyph=new WeatherGlyph(a);weatherRow.addView(weatherGlyph,new LinearLayout.LayoutParams(dp(51),dp(51)));
         weatherTitle=glanceLine("الطقس",28,WHITE,true,Gravity.CENTER);fitLine(weatherTitle,17,28);
         weatherRow.addView(weatherTitle,new LinearLayout.LayoutParams(0,-2,1));weather.addView(weatherRow);
         weatherDetail=glanceLine("جاري التحقق",17,0xffd1efe8,true,Gravity.CENTER);fitLine(weatherDetail,12,17);addLine(weather,weatherDetail);
-        LinearLayout.LayoutParams wp=wide?new LinearLayout.LayoutParams(-1,0,.77f):new LinearLayout.LayoutParams(-1,-2);wp.topMargin=dp(8);right.addView(weather,wp);
+        LinearLayout.LayoutParams wp=wide?new LinearLayout.LayoutParams(-1,0,.77f):new LinearLayout.LayoutParams(-1,-2);wp.topMargin=dp(8);
+        LinearLayout weatherFace=premiumTile(0xff173631,0xff101a1c,0xff3d665b);
+        weatherBack=tileValue(weatherFace,"درجة الحرارة المحسوسة",0xffb3eee0,30);
+        weatherTile=new CockpitFlipTile(a,weather,weatherFace);weatherTile.fillFront(wide);
+        right.addView(weatherTile,wp);
 
         FrameLayout prayerCard=new FrameLayout(a);
         prayerBackdrop=new PrayerBackdrop(a);
@@ -317,7 +334,13 @@ final class DriveDashboard {
         fitLine(prayerDetail,12,16);addLine(prayer,prayerDetail);
         prayerCard.addView(prayer,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout.LayoutParams pp=wide?new LinearLayout.LayoutParams(-1,0,1.05f):new LinearLayout.LayoutParams(-1,dp(116));
-        pp.topMargin=dp(8);right.addView(prayerCard,pp);
+        pp.topMargin=dp(8);
+        LinearLayout prayerFace=premiumTile(0xff322234,0xff19131e,0xff74566e);
+        prayerBack=tileValue(prayerFace,"باقي للصلاة",0xfff5d6ec,27);
+        prayerBackDetail=glanceLine("",14,0xffd5bcd1,true,Gravity.CENTER);
+        fitLine(prayerBackDetail,11,14);addLine(prayerFace,prayerBackDetail);
+        prayerTile=new CockpitFlipTile(a,prayerCard,prayerFace);prayerTile.fillFront(true);
+        right.addView(prayerTile,pp);
         root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
             public void onViewAttachedToWindow(View v){
                 CockpitMotion.enter(header,5,0);
@@ -327,7 +350,7 @@ final class DriveDashboard {
                 CockpitMotion.enter(right,7,90);
             }
             public void onViewDetachedFromWindow(View v){
-                CockpitMotion.reset(header,rail,scenic,center,right);travelPrayer.hide();
+                CockpitMotion.reset(header,rail,scenic,center,right);resetTileFaces();travelPrayer.hide();
             }
         });
         if(!preview){
@@ -339,8 +362,9 @@ final class DriveDashboard {
 
     private final Runnable tick=new Runnable(){public void run(){
         if(a.isFinishing())return;
-        Date now=new Date();clock.setText(clockFmt.format(now));date.setText(dateFmt.format(now));
+        Date now=new Date();clock.setText(clockFmt.format(now));date.setText(dateFmt.format(now));clockBack.setText(fullDateFmt.format(now));
         renderSpeed();
+        refreshTileFaces();
         java.util.Calendar cal=java.util.Calendar.getInstance();cal.setTime(now);
         updateEncouragement(cal.get(java.util.Calendar.DAY_OF_YEAR),cal.get(java.util.Calendar.HOUR_OF_DAY),cal.get(java.util.Calendar.MINUTE),cal.get(java.util.Calendar.SECOND));
         if(phoneOnline)renderArrival();
@@ -351,6 +375,7 @@ final class DriveDashboard {
     boolean inNavigationPip(){return inPip;}
     void navigationPip(boolean active){
         inPip=active;
+        if(active)resetTileFaces();
         if(active){newsArticle.close();travelPrayer.hide();sakinah.hide();shell.bringChildToFront(pipCard);}
         root.setVisibility(active?View.GONE:View.VISIBLE);
         if(!active)root.bringToFront();
@@ -373,6 +398,8 @@ final class DriveDashboard {
     }
     void closeNewsArticle(){newsArticle.close();}
     void clearTrip(){trips.clear();tripVoice.clear();presentation.clear();spokenTurns.clear();speedHold.clear();newsArticle.check();arrivalCountdown.clear();arrivalLogged=false;renderSpeed();}
+    boolean tripVoiceMuted(){return spokenTurns.tripVoiceMuted();}
+    void setTripVoiceMuted(boolean muted){spokenTurns.setTripVoiceMuted(muted);}
     void close(){newsArticle.close();if(news!=null)news.close();sakinah.close();spokenTurns.close();travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
         trips.lost();tripVoice.lost();spokenTurns.suspend();phoneOnline=false;requestSlot="";travelPrayer.hide();shortcuts.setVisibility(View.GONE);
@@ -389,7 +416,7 @@ final class DriveDashboard {
         long age=d.optLong("ageSeconds",Long.MAX_VALUE),now=android.os.SystemClock.elapsedRealtime();
         speedHold.packet(speed,age,now);
         renderSpeed();
-        refreshNavigation();newsArticle.check();
+        refreshNavigation();refreshTileFaces();newsArticle.check();
     }
 
     private void renderSpeed(){
@@ -430,7 +457,7 @@ final class DriveDashboard {
     private TextView arrivalStat(LinearLayout row,String label){
         LinearLayout cell=column();
         cell.setPadding(dp(4),dp(4),dp(4),dp(4));
-        cell.setBackground(panel(8,0xff142e34,0xff102229,0xff365358));
+        cell.setBackground(panel(8,0xff362c22,0xff1c1b17,0xff5d4a35));
         TextView name=arrivalLine(label,16,0xffd0e8e8,true);name.setGravity(Gravity.CENTER);fitLine(name,11,16);
         TextView value=arrivalLine("—",30,WHITE,true);value.setGravity(Gravity.CENTER);
         value.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
@@ -476,14 +503,44 @@ final class DriveDashboard {
             NewsArticle.preview("عنوان تجريبي: افتتاح معرض للمنتجات المحلية"));
         weatherTitle.setText("18°  صافي");weatherDetail.setText("عمان · المحسوسة 16°");weatherGlyph.update(0,1);
         prayerBackdrop.setScene(scene);prayerTitle.setText(name);prayerTime.setText(time);prayerDetail.setText(remaining);
+        updateTileDetails();
         showSakinahVerse(verse,verse?new SakinahTicker.Sample("112:1","قُلْ هُوَ اللَّهُ أَحَدٌ",950,6000,1f):null);
     }
+    private void resetTileFaces(){
+        tileCycle.reset();clockTile.face(false,false);weatherTile.face(false,false);prayerTile.face(false,false);
+    }
+    private void refreshTileFaces(){
+        long now=android.os.SystemClock.elapsedRealtime();
+        boolean safe=preview||phoneOnline&&!latest.optBoolean("navActive",false)&&speedHold.at(now).state==SpeedHold.State.STOPPED;
+        safe=safe&&!trips.active()&&!inPip&&root.isShown()&&root.hasWindowFocus()&&CockpitMotion.enabled();
+        if(!safe){resetTileFaces();return;}
+        int active=tileCycle.active(now,true);
+        clockTile.face(active==0,true);
+        weatherTile.face(active==1&&weatherBack.length()>0,true);
+        prayerTile.face(active==2&&prayerBack.length()>0,true);
+    }
+    private void updateTileDetails(){
+        String felt=weatherDetail.getText().toString();
+        int start=felt.indexOf("المحسوسة ");
+        if(start<0)weatherBack.setText("");
+        else{
+            String value=felt.substring(start+"المحسوسة ".length());
+            int suffix=value.indexOf(" · ");weatherBack.setText(suffix<0?value:value.substring(0,suffix));
+        }
+        String remaining=prayerDetail.getText().toString();
+        int detail=remaining.indexOf(" · ");
+        String headline=detail<0?remaining:remaining.substring(0,detail);
+        prayerBack.setText(headline.startsWith("باقي ")?headline.substring(5):"");
+        prayerBackDetail.setText(detail<0?"":remaining.substring(detail+3));
+    }
+
     private void refreshLive(){
         if(live==null)return;
         weatherTitle.setText(live.weatherTitle());weatherDetail.setText(live.weatherDetail());weatherGlyph.update(live.weatherCode(),live.weatherDay());
         DriveLiveContext.PrayerDisplay next=live.prayerDisplay(System.currentTimeMillis());
         prayerBackdrop.setScene(next.scene);
         prayerTitle.setText(next.name);prayerTime.setText(next.time);prayerDetail.setText(next.detail);
+        updateTileDetails();
     }
     private void refreshNavigation(){
         String n=latest.optString("navTitle","");
@@ -739,13 +796,18 @@ final class DriveDashboard {
         refreshHeader();
     }
     private boolean canReadNews(){
-        return NewsArticleVisibility.allowed(root.isShown(),inPip,sakinahPlaying,!preview&&trips.active());
+        return NewsArticleVisibility.allowed(root.isShown(),inPip,sakinahPlaying);
+    }
+    private View navigationSurface(){return navigationSurface;}
+    private String[] articleNavigationStatus(){
+        String maneuver=cueText.isShown()?cueText.getText().toString():navTitle.getText().toString();
+        String distance=cueDistance.isShown()?cueDistance.getText().toString():"";
+        SpeedHold.Reading speed=speedHold.at(android.os.SystemClock.elapsedRealtime());
+        return new String[]{maneuver.isEmpty()?"الملاحة":maneuver,
+            (distance.isEmpty()?"":distance+"  |  ")+speed.description()};
     }
     private void openNewsArticle(NewsArticle article){
-        if(!canReadNews()){
-            Toast.makeText(a,"ارجع من الملاحة عشان تفتح الخبر",Toast.LENGTH_SHORT).show();return;
-        }
-        newsArticle.open(article,preview);
+        if(canReadNews())newsArticle.open(article,preview);
     }
     private void refreshHeader(){
         newsArticle.check();
@@ -869,6 +931,16 @@ final class DriveDashboard {
     private int dp(float x){return Math.round(x*scale*a.getResources().getDisplayMetrics().density);}
     private LinearLayout column(){LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private LinearLayout row(){LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    private LinearLayout premiumTile(int light,int dark,int edge){
+        LinearLayout l=card(light,dark);l.setGravity(Gravity.CENTER);
+        GradientDrawable surface=panel(20,light,dark,edge);surface.setStroke(dp(1),edge);
+        l.setBackground(surface);return l;
+    }
+    private TextView tileValue(LinearLayout layout,String label,int color,int size){
+        addLine(layout,glanceLine(label,14,color,true,Gravity.CENTER));
+        TextView value=glanceLine("",size,color,true,Gravity.CENTER);
+        fitLine(value,15,size);addLine(layout,value);return value;
+    }
     private LinearLayout card(int light,int dark){
         LinearLayout l=column();l.setPadding(dp(13),dp(8),dp(13),dp(8));l.setGravity(Gravity.CENTER_VERTICAL);
         l.setBackground(panel(20,light,dark,0xff365358));return l;

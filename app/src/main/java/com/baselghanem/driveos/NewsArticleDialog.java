@@ -25,16 +25,24 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.ByteArrayInputStream;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /** Show the source page in place, without scripts, file access, off-origin assets or article links. */
 final class NewsArticleDialog {
     private final Activity activity;
     private final Typeface arabic;
-    private final BooleanSupplier canRead;
+    private final BooleanSupplier canRead,navigating;
+    private final Supplier<View> navigationSurface;
+    private final Supplier<String[]> navigationStatus;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private Dialog active;
-    NewsArticleDialog(Activity activity,Typeface arabic,BooleanSupplier canRead){
-        this.activity=activity;this.arabic=arabic;this.canRead=canRead;
+    private LinearLayout navigationStrip;
+    private TextView nextTurn, distanceAndSpeed;
+    private boolean wasNavigating,placed;
+    NewsArticleDialog(Activity activity,Typeface arabic,BooleanSupplier canRead,BooleanSupplier navigating,
+                      Supplier<View> navigationSurface,Supplier<String[]> navigationStatus){
+        this.activity=activity;this.arabic=arabic;this.canRead=canRead;this.navigating=navigating;
+        this.navigationSurface=navigationSurface;this.navigationStatus=navigationStatus;
     }
     void open(NewsArticle item,boolean preview){
         if(!canRead.getAsBoolean()||activity.isFinishing()||activity.isDestroyed())return;
@@ -42,8 +50,8 @@ final class NewsArticleDialog {
         close();
         Dialog dialog=new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        active=dialog;
-        dialog.setOnDismissListener(d->{ui.removeCallbacks(guard);if(active==dialog)active=null;});
+        active=dialog;placed=false;
+        dialog.setOnDismissListener(d->{if(active==dialog){ui.removeCallbacks(guard);active=null;}});
         LinearLayout surface=new LinearLayout(activity);
         surface.setOrientation(LinearLayout.VERTICAL);
         surface.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -62,6 +70,14 @@ final class NewsArticleDialog {
         done.setOnClickListener(v->close());
         mast.addView(done,new LinearLayout.LayoutParams(dp(100),dp(48)));
         surface.addView(mast,new LinearLayout.LayoutParams(-1,-2));
+        navigationStrip=new LinearLayout(activity);navigationStrip.setOrientation(LinearLayout.VERTICAL);
+        nextTurn=label("",16,0xffddfff7);distanceAndSpeed=label("",14,0xff81dfd2);
+        nextTurn.setMaxLines(2);nextTurn.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        navigationStrip.addView(nextTurn,new LinearLayout.LayoutParams(-1,-2));
+        navigationStrip.addView(distanceAndSpeed,new LinearLayout.LayoutParams(-1,-2));
+        navigationStrip.setPadding(dp(16),dp(5),dp(16),dp(5));
+        navigationStrip.setBackgroundColor(0xff1c393c);navigationStrip.setVisibility(View.GONE);
+        surface.addView(navigationStrip,new LinearLayout.LayoutParams(-1,-2));
         TextView headline=label(item.title,24,0xfff0f7f7);
         headline.setMaxLines(2);headline.setEllipsize(android.text.TextUtils.TruncateAt.END);
         headline.setPadding(dp(18),0,dp(18),dp(9));
@@ -119,25 +135,56 @@ final class NewsArticleDialog {
             private void failed(){ui.removeCallbacks(timeout);web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);info.setText(fallback(item));}
         });
         dialog.setOnDismissListener(d->{
-            ui.removeCallbacks(guard);ui.removeCallbacks(timeout);web.stopLoading();reader.removeView(web);web.destroy();
-            if(active==dialog)active=null;
+            ui.removeCallbacks(timeout);web.stopLoading();reader.removeView(web);web.destroy();
+            if(active==dialog){ui.removeCallbacks(guard);active=null;}
         });
         show(dialog);
         ui.postDelayed(timeout,8500);web.loadUrl(item.url);
     }
     private void show(Dialog dialog){
         dialog.show();
-        Window window=dialog.getWindow();
-        if(window!=null){
-            android.graphics.Rect screen=new android.graphics.Rect();
-            activity.getWindow().getDecorView().getWindowVisibleDisplayFrame(screen);
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            window.setDimAmount(.62f);
-            window.setLayout(Math.min(dp(940),Math.max(1,screen.width()-2*dp(14))),
-                Math.max(1,screen.height()-2*dp(14)));
-        }
+        if(dialog.getWindow()!=null)
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        updatePlacement();
         ui.post(guard);
+    }
+    private void updatePlacement(){
+        Dialog dialog=active;
+        if(dialog==null||dialog.getWindow()==null)return;
+        boolean nav=navigating.getAsBoolean();
+        if(!placed||wasNavigating!=nav){
+            placed=true;wasNavigating=nav;
+            Window window=dialog.getWindow();
+            android.graphics.Rect screen=new android.graphics.Rect(),maneuver=new android.graphics.Rect();
+            activity.getWindow().getDecorView().getWindowVisibleDisplayFrame(screen);
+            View anchor=navigationSurface.get();
+            int side=0;
+            if(nav&&anchor!=null&&anchor.getGlobalVisibleRect(maneuver)){
+                // Reserve the complete maneuver/speed surface, plus separation from the reader.
+                int room=screen.right-maneuver.right-2*dp(14);
+                side=NewsArticleVisibility.sideWidth(screen.width(),screen.height(),room,dp(280),dp(650));
+            }
+            WindowManager.LayoutParams layout=window.getAttributes();
+            layout.width=side>0?side:Math.min(dp(940),Math.max(1,screen.width()-2*dp(14)));
+            layout.height=Math.max(1,screen.height()-2*dp(14));
+            layout.gravity=side>0?Gravity.RIGHT|Gravity.CENTER_VERTICAL:Gravity.CENTER;
+            layout.x=side>0?dp(14):0;
+            if(nav){
+                layout.flags&=~WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+                if(side>0)layout.flags|=WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+                else layout.flags&=~WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+            }else {
+                layout.flags=(layout.flags|WindowManager.LayoutParams.FLAG_DIM_BEHIND)&~WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+                layout.dimAmount=.62f;
+            }
+            window.setAttributes(layout);
+            navigationStrip.setVisibility(nav&&side==0?View.VISIBLE:View.GONE);
+        }
+        if(navigationStrip.getVisibility()==View.VISIBLE){
+            String[] status=navigationStatus.get();
+            if(!status[0].contentEquals(nextTurn.getText()))nextTurn.setText(status[0]);
+            if(!status[1].contentEquals(distanceAndSpeed.getText()))distanceAndSpeed.setText(status[1]);
+        }
     }
     private int dp(int value){return Math.round(value*activity.getResources().getDisplayMetrics().density);}
     private TextView label(String text,int size,int color){
@@ -157,10 +204,11 @@ final class NewsArticleDialog {
         @Override public void run(){
             if(active==null)return;
             if(!canRead.getAsBoolean()){close();return;}
+            updatePlacement();
             ui.postDelayed(this,250);
         }
     };
-    void check(){if(active!=null&&!canRead.getAsBoolean())close();}
+    void check(){if(active!=null){if(!canRead.getAsBoolean())close();else updatePlacement();}}
     void close(){
         ui.removeCallbacks(guard);
         if(active!=null){Dialog dialog=active;active=null;dialog.dismiss();}

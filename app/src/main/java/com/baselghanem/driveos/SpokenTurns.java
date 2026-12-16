@@ -29,14 +29,24 @@ final class SpokenTurns {
     private int serial;
     private long startUntil=-1;
     private VoiceSlot tripClip;
-    void requestTripStart(){startUntil=SystemClock.elapsedRealtime()+8_000;}
+    void requestTripStart(){if(!library.tripVoiceMuted())startUntil=SystemClock.elapsedRealtime()+8_000;}
+    boolean tripVoiceMuted(){return library.tripVoiceMuted();}
+    void setTripVoiceMuted(boolean muted){
+        library.setTripVoiceMuted(muted);
+        if(muted){
+            startUntil=-1;
+            // Never stop navigation or other audio when only trip clips are muted.
+            if(tripClip!=null){tripClip=null;stopPlayer();}
+        }
+    }
     void arrived(boolean enabled){
         startUntil=-1;
+        if(library.tripVoiceMuted())return;
         cancelAudio();
         if(enabled)playMilestone(VoiceSlot.TRIP_ARRIVAL);
     }
     private boolean playMilestone(VoiceSlot slot){
-        if(!library.has(slot))return false;
+        if(library.tripVoiceMuted()||!library.has(slot))return false;
         tripClip=slot;
         if(play(slot,()->tripClip=null))return true;
         tripClip=null;return false;

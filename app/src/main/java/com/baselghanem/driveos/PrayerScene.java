@@ -6,7 +6,7 @@ enum PrayerScene {
     DHUHR(0xff133956,0xff2d6580,0xffffe59b,.24f,false,false),
     ASR(0xff372f38,0xff715334,0xffffcf81,.50f,false,false),
     MAGHRIB(0xff291934,0xff66334c,0xffffa06a,.79f,false,true),
-    ISHA(0xff111d3a,0xff27375b,0xffc8ddff,.29f,true,false),
+    ISHA(0xff201728,0xff3b2944,0xfff6d6e5,.29f,true,false),
     UNKNOWN(0xff182735,0xff30414f,0xff9bb6c9,.5f,false,false);
 
     final int sky,horizon,light;
