@@ -5,10 +5,10 @@ public final class CockpitTileCycleTest {
     }
     public static void main(String[] args){
         CockpitTileCycle c=new CockpitTileCycle();
-        check(c,0,false,-1);check(c,100,true,-1);check(c,12099,true,-1);
-        check(c,12100,true,0);check(c,19100,true,-1);
-        check(c,34100,true,1);check(c,56100,true,2);
-        check(c,56101,false,-1);check(c,56102,true,-1);
-        check(c,68102,true,0);check(c,68103,false,-1);
+        check(c,0,false,-1);check(c,100,true,-1);check(c,2599,true,-1);
+        check(c,2600,true,0);check(c,6099,true,0);check(c,6100,true,-1);
+        check(c,10100,true,1);check(c,17600,true,2);
+        check(c,25100,true,-1);check(c,26600,true,0);
+        check(c,26601,false,-1);check(c,26602,true,-1);check(c,29102,true,0);
     }
 }

@@ -1,8 +1,8 @@
 package com.baselghanem.driveos;
 
-/** A deliberate 12 second wait after parking; one alternate face at a time. */
+/** A short pause after parking; one alternate face at a time. */
 final class CockpitTileCycle {
-    private static final long CYCLE=72000, ZERO=12000, OPEN=7000, SPACING=22000;
+    private static final long CYCLE=24000, ZERO=2500, OPEN=3500, SPACING=7500;
     private long parkedAt=-1;
     void reset(){parkedAt=-1;}
     int active(long now,boolean safe){

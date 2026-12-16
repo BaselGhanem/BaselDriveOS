@@ -1,3 +1,7 @@
+## 0.5.27-test - Car / 0.5.15-test - Companion
+- Added a persistent, visible trip-recordings mute next to the battery on the dashboard. Navigation audio is unchanged.
+- Parked and preview cards now visibly turn in 3D, beginning within a few seconds; driving essentials remain still.
+
 ## 0.5.26-test - Car / 0.5.14-test - Companion
 - Articles open with dashboard navigation active: the wide reader leaves the main maneuver area visible, and a narrow reader carries a live guidance strip.
 - Added a persistent vehicle settings mute for personal trip recordings only.

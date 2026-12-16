@@ -27,7 +27,9 @@ final class DriveDashboard {
     private final FrameLayout shell;
     private final SakinahPanel sakinah;
     private final SakinahTicker sakinahVerse;
-    private final TextView brand;
+    private final TextView brand,tripVoiceButton;
+    private boolean previewTripMuted;
+    private Runnable tripVoiceChanged=()->{};
     private final JordanNews news;
     private final JordanNewsTicker headlines;
     private final NewsArticleDialog newsArticle;
@@ -161,6 +163,14 @@ final class DriveDashboard {
         battery=text("—%",14,WHITE,true);battery.setTextDirection(View.TEXT_DIRECTION_LTR);battery.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-1);bp.leftMargin=dp(6);batteryChip.addView(battery,bp);
         LinearLayout.LayoutParams chip=new LinearLayout.LayoutParams(-2,dp(34));chip.leftMargin=dp(7);header.addView(batteryChip,chip);
+        tripVoiceButton=text("",w<455?12:14,WHITE,true);
+        tripVoiceButton.setGravity(Gravity.CENTER);
+        tripVoiceButton.setPadding(dp(9),0,dp(9),0);
+        tripVoiceButton.setFocusable(true);
+        tripVoiceButton.setOnClickListener(v->setTripVoiceMuted(!tripVoiceMuted()));
+        LinearLayout.LayoutParams voiceSlot=new LinearLayout.LayoutParams(-2,dp(46));
+        voiceSlot.leftMargin=dp(7);header.addView(tripVoiceButton,voiceSlot);
+        renderTripVoiceButton();
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout body=wide?row():column();
         body.setGravity(Gravity.TOP);
@@ -398,8 +408,21 @@ final class DriveDashboard {
     }
     void closeNewsArticle(){newsArticle.close();}
     void clearTrip(){trips.clear();tripVoice.clear();presentation.clear();spokenTurns.clear();speedHold.clear();newsArticle.check();arrivalCountdown.clear();arrivalLogged=false;renderSpeed();}
-    boolean tripVoiceMuted(){return spokenTurns.tripVoiceMuted();}
-    void setTripVoiceMuted(boolean muted){spokenTurns.setTripVoiceMuted(muted);}
+    boolean tripVoiceMuted(){return preview?previewTripMuted:spokenTurns.tripVoiceMuted();}
+    void onTripVoiceChanged(Runnable changed){tripVoiceChanged=changed;}
+    void setTripVoiceMuted(boolean muted){
+        if(tripVoiceMuted()==muted)return;
+        if(preview)previewTripMuted=muted;else spokenTurns.setTripVoiceMuted(muted);
+        renderTripVoiceButton();tripVoiceChanged.run();
+    }
+    private void renderTripVoiceButton(){
+        boolean muted=tripVoiceMuted();
+        tripVoiceButton.setText(muted?"التسجيلات مكتومة":"ميوت الرحلة");
+        tripVoiceButton.setContentDescription(muted?"تشغيل تسجيلات بداية الرحلة والوصول":"كتم تسجيلات بداية الرحلة والوصول");
+        tripVoiceButton.setSelected(muted);
+        tripVoiceButton.setTextColor(muted?0xffffe3cf:WHITE);
+        tripVoiceButton.setBackground(panel(10,muted?0xff503327:0xff183638,muted?0xff2d211c:0xff0e2427,muted?0xffaa7056:0xff42706d));
+    }
     void close(){newsArticle.close();if(news!=null)news.close();sakinah.close();spokenTurns.close();travelPrayer.hide();root.removeCallbacks(tick);if(live!=null)live.stop();}
     void offline(String status){
         trips.lost();tripVoice.lost();spokenTurns.suspend();phoneOnline=false;requestSlot="";travelPrayer.hide();shortcuts.setVisibility(View.GONE);

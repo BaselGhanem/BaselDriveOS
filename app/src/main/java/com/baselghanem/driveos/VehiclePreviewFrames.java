@@ -3,7 +3,7 @@ package com.baselghanem.driveos;
 /** Static, fictional readings for the physical car layout. */
 final class VehiclePreviewFrames {
     static final int WIDTH_DP=1024, HEIGHT_DP=600;
-    static final String CAR_VERSION="0.5.21-test";
+    static final String CAR_VERSION="0.5.27-test";
     static final int[] APPROACH={650,370,170,100,50,10,260};
     static final int[] SPEED={54,47,41,36,26,18,29};
     enum Mode { HOME, NAV, SAKINAH, SETTINGS }
