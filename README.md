@@ -18,3 +18,6 @@ Compatibility fix for the Rockchip CC6 head unit. Both APKs include a native upd
 
 ## 0.3.0-test
 The automotive app opens a native dashboard. Tap pairing, generate a QR and scan it with Companion. Keep Companion open for continuous battery and GPS snapshots; reconnect is automatic within the running session and same IP. Navigation launches Maps on the connected phone only. No head-unit GPS dependency. Persistent/background connection and map display remain planned.
+
+## Car and Companion ticker styling
+Sakinah and headlines share the Arabic font, text size, color, and header position. Sakinah displays only the current recited verse and keeps its audio timing; news is hidden while Sakinah plays. The car uses a short rotating original joke bank for day and night. Editorial changes to the project's `jokes.json` refresh in the car without an APK update; phone preview and offline installs use the included bank. This is not a live X integration and does not request X credentials.

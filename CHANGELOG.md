@@ -1,3 +1,8 @@
+## 0.5.23-test - Car / 0.5.11-test - Companion
+- Sakinah and the news ticker now share their Almarai type, pale teal color, size and header treatment. Verses stay synchronized to the recitation rather than looping independently.
+- Replaced generic encouragement with 24 short original day/night jokes. The car rotates the jokes every 45 seconds and rechecks the curated project feed hourly; no live X feed or credentials.
+- APK signatures match the existing upgrade key; no physical car screen or phone test.
+
 ## 0.5.22-test - Car
 - The Jordan headlines now run as one continuous rightward Arabic crawl, with a separator between stories. When fresh headlines arrive, they follow the ones already on screen.
 - Check the official RSS once a minute, reusing the cached copy on HTTP 304 and backing off on errors. Sakinah retains full priority while playing. Reduced-motion mode rotates still headlines.

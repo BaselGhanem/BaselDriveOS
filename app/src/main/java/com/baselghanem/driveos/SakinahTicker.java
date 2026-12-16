@@ -2,13 +2,11 @@ package com.baselghanem.driveos;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.os.Build;
+import android.graphics.Typeface;
 import android.os.SystemClock;
-import android.text.Layout;
 import android.text.StaticLayout;
-import android.text.TextDirectionHeuristics;
 import android.text.TextPaint;
-import android.util.TypedValue;
+
 import android.view.View;
 
 /** Clips a single intact, shaped Arabic verse to the header, advancing with Sakinah's audio clock. */
@@ -21,15 +19,13 @@ final class SakinahTicker extends View {
             this.key=key;this.text=text;this.elapsed=elapsed;this.duration=duration;this.rate=rate;
         }
     }
-    private static final float VERSE_SIZE_SP=26f;
     private final TextPaint paint=new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
     private StaticLayout line;
     private Sample sample;
     private long sampledAt;
-    SakinahTicker(Context context) {
+    SakinahTicker(Context context,Typeface face) {
         super(context);
-        paint.setColor(0xffe5d3a7);
-        paint.setTextSize(preferredSize());
+        HeadlineStyle.attach(paint,face);
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
     void render(Sample next) {
@@ -44,21 +40,12 @@ final class SakinahTicker extends View {
     static float progress(long elapsed,long duration) {
         return duration<=0?0f:Math.max(0f,Math.min(1f,(elapsed-.05f*duration)/(.89f*duration)));
     }
-    private float preferredSize() {
-        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,VERSE_SIZE_SP,getResources().getDisplayMetrics());
-    }
     private void layoutVerse(String text) {
-        int width=Math.max(1,(int)Math.ceil(Layout.getDesiredWidth(text,paint))+3);
-        line=StaticLayout.Builder.obtain(text,0,text.length(),paint,width)
-            .setTextDirection(TextDirectionHeuristics.RTL).setIncludePad(true).setMaxLines(1).build();
+        line=HeadlineStyle.shape(text,paint);
     }
     @Override protected void onSizeChanged(int w,int h,int ow,int oh) {
         super.onSizeChanged(w,h,ow,oh);
-        float desired=preferredSize();
-        paint.setTextSize(desired);
-        android.graphics.Paint.FontMetrics fm=paint.getFontMetrics();
-        float lineHeight=fm.bottom-fm.top, available=h-getPaddingTop()-getPaddingBottom()-2;
-        if(available>0 && lineHeight>available)paint.setTextSize(desired*available/lineHeight);
+        HeadlineStyle.fit(this,paint);
         if(sample!=null)layoutVerse(sample.text);
         invalidate();
     }
@@ -70,9 +57,9 @@ final class SakinahTicker extends View {
         if(width<=0)return;
         float pan=Math.max(0,line.getWidth()-width);
         long since=Math.max(0,SystemClock.uptimeMillis()-sampledAt);
-        boolean animate=Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled();
+        boolean animate=CockpitMotion.enabled();
         long elapsed=Math.min(s.duration,s.elapsed+(animate?Math.round(Math.min(410,since)*s.rate):0));
-        float progress=progress(elapsed,s.duration);
+        float progress=animate?progress(elapsed,s.duration):0f;
         float x=pan>0?right-line.getWidth()+pan*progress:left+(width-line.getWidth())/2f;
         float y=(getHeight()-line.getHeight())/2f;
         int saved=canvas.save();

@@ -5,12 +5,9 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.os.SystemClock;
-import android.text.Layout;
 import android.text.StaticLayout;
-import android.text.TextDirectionHeuristics;
 import android.text.TextPaint;
 import android.text.TextUtils;
-import android.util.TypedValue;
 import android.view.View;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -32,7 +29,7 @@ final class JordanNewsTicker extends View {
     private boolean motion;
     private String described="";
     JordanNewsTicker(Context c,Typeface face){
-        super(c);paint.setColor(0xffe6f5f4);paint.setTypeface(face);separator.setColor(0xff70cbc0);
+        super(c);HeadlineStyle.attach(paint,face);separator.setColor(0xff70cbc0);
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
     void headlines(List<String> values){
@@ -50,19 +47,13 @@ final class JordanNewsTicker extends View {
     private StaticLayout layout(String text){
         StaticLayout cached=lines.get(text);
         if(cached!=null)return cached;
-        int width=Math.max(1,(int)Math.ceil(Layout.getDesiredWidth(text,paint))+2);
-        StaticLayout shaped=StaticLayout.Builder.obtain(text,0,text.length(),paint,width)
-            .setTextDirection(TextDirectionHeuristics.RTL).setIncludePad(true).setMaxLines(1).build();
+        StaticLayout shaped=HeadlineStyle.shape(text,paint);
         lines.put(text,shaped);return shaped;
     }
     private int available(){return getWidth()-getPaddingLeft()-getPaddingRight();}
     private void reset(){
         lines.clear();roll.reset();still=null;tick=0;stillSince=0;motion=CockpitMotion.enabled();
-        float size=TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,23,getResources().getDisplayMetrics());
-        paint.setTextSize(size);
-        Paint.FontMetrics metrics=paint.getFontMetrics();
-        float height=metrics.bottom-metrics.top,vertical=getHeight()-getPaddingTop()-getPaddingBottom()-2;
-        if(vertical>0&&height>vertical)paint.setTextSize(size*vertical/height);
+        HeadlineStyle.fit(this,paint);
         invalidate();
     }
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){reset();}

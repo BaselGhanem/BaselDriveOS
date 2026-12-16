@@ -30,7 +30,8 @@ final class DriveDashboard {
     private final TextView brand;
     private final JordanNews news;
     private final JordanNewsTicker headlines;
-    private final LinearLayout newsBar;
+    private final LinearLayout newsBar,verseBar;
+    private final TextView tickerSource;
     private final FrameLayout headerContent;
     private boolean sakinahPlaying;
     private final LinearLayout pipCard;
@@ -58,6 +59,7 @@ final class DriveDashboard {
     private final View etaChangeCell;
     private final PrayerBackdrop prayerBackdrop;
     private long encouragementSlot=Long.MIN_VALUE;
+    private final DriveJokeFeed jokeFeed;
     private BatteryGlyph batteryGlyph;
     private WeatherGlyph weatherGlyph;
     private DriveLiveContext live;
@@ -88,6 +90,7 @@ final class DriveDashboard {
     DriveDashboard(Activity a,Runnable setup,java.util.function.Consumer<String> go,Runnable previewHome,Runnable previewNav){
         this.a=a;this.previewHome=previewHome;this.previewNav=previewNav;
         preview=previewHome!=null;spokenTurns=new SpokenTurns(a);
+        jokeFeed=preview?null:new DriveJokeFeed(a);
         arrivalStore=preview?null:a.getSharedPreferences("local_trip_estimate",Context.MODE_PRIVATE);
         int w=preview?VehiclePreviewFrames.WIDTH_DP:a.getResources().getConfiguration().screenWidthDp;
         int h=preview?VehiclePreviewFrames.HEIGHT_DP:a.getResources().getConfiguration().screenHeightDp;
@@ -120,20 +123,25 @@ final class DriveDashboard {
         brand=text("BASEL  /  DRIVE OS",20,WHITE,true);
         brand.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);brand.setLetterSpacing(.10f);
         headerContent.addView(brand,new FrameLayout.LayoutParams(-1,-1));
-        newsBar=row();newsBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        newsBar.setPadding(0,0,dp(7),0);
+        LinearLayout tickerBar=row();tickerBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        tickerBar.setPadding(0,0,dp(7),0);
+        newsBar=row();verseBar=row();
+        FrameLayout tickerViewport=new FrameLayout(a);
+        tickerBar.addView(tickerViewport,new LinearLayout.LayoutParams(0,-1,1));
         headlines=new JordanNewsTicker(a,arabic);
         headlines.setPadding(dp(6),0,dp(8),0);
-        newsBar.addView(headlines,new LinearLayout.LayoutParams(0,-1,1));
-        TextView source=text(preview?"مثال":"الوكيل",13,TEAL,true);source.setContentDescription(preview?"عنوان تجريبي":JordanNewsFeed.SOURCE);
-        source.setGravity(Gravity.CENTER);source.setPadding(dp(8),0,dp(8),0);
-        source.setBackground(panel(8,0xff163938,0xff102725,0xff2e4b4c));
-        newsBar.addView(source,new LinearLayout.LayoutParams(-2,dp(30)));
-        newsBar.setVisibility(View.GONE);
-        headerContent.addView(newsBar,new FrameLayout.LayoutParams(-1,-1));
-        sakinahVerse=new SakinahTicker(a);sakinahVerse.setPadding(dp(8),0,dp(8),0);
-        sakinahVerse.setVisibility(View.GONE);
-        headerContent.addView(sakinahVerse,new FrameLayout.LayoutParams(-1,-1));
+        newsBar.addView(headlines,new LinearLayout.LayoutParams(-1,-1));
+        sakinahVerse=new SakinahTicker(a,arabic);
+        sakinahVerse.setPadding(dp(6),0,dp(8),0);
+        verseBar.addView(sakinahVerse,new LinearLayout.LayoutParams(-1,-1));
+        tickerViewport.addView(newsBar,new FrameLayout.LayoutParams(-1,-1));
+        tickerViewport.addView(verseBar,new FrameLayout.LayoutParams(-1,-1));
+        tickerSource=text("",13,TEAL,true);
+        tickerSource.setGravity(Gravity.CENTER);tickerSource.setPadding(dp(8),0,dp(8),0);
+        tickerSource.setBackground(panel(8,0xff163938,0xff102725,0xff2e4b4c));
+        tickerBar.addView(tickerSource,new LinearLayout.LayoutParams(-2,dp(30)));
+        tickerSource.setVisibility(View.GONE);newsBar.setVisibility(View.GONE);verseBar.setVisibility(View.GONE);
+        headerContent.addView(tickerBar,new FrameLayout.LayoutParams(-1,-1));
         sakinah=new SakinahPanel(a,shell,root,this::showSakinahVerse);
         news=preview?null:new JordanNews(a,this::refreshHeader);
         LinearLayout batteryChip=row();
@@ -400,10 +408,11 @@ final class DriveDashboard {
     }
     private void updateEncouragement(int day,int hour,int minute,int second){
         long slot=DriveEncouragement.slot(day,hour,minute,second);
+        if(jokeFeed!=null)jokeFeed.maybeRefresh();
         if(slot==encouragementSlot)return;
         boolean first=encouragementSlot==Long.MIN_VALUE;
         encouragementSlot=slot;
-        encouragement.setText(DriveEncouragement.message(day,hour,minute,second));
+        encouragement.setText(jokeFeed==null?DriveEncouragement.message(day,hour,minute,second):jokeFeed.message(day,hour,minute,second));
         boolean parked=speedHold.at(android.os.SystemClock.elapsedRealtime()).state==SpeedHold.State.STOPPED;
         if(!first&&parked&&!trips.active()&&!inPip&&encouragement.isShown())CockpitMotion.enter(encouragement,3,0);
         else CockpitMotion.reset(encouragement);
@@ -728,7 +737,13 @@ final class DriveDashboard {
         DriveHeaderMode mode=DriveHeaderMode.choose(sakinahPlaying,!items.isEmpty());
         headlines.headlines(items);
         visibility(newsBar,mode==DriveHeaderMode.NEWS);
-        visibility(sakinahVerse,mode==DriveHeaderMode.SAKINAH);
+        visibility(verseBar,mode==DriveHeaderMode.SAKINAH);
+        visibility(tickerSource,mode!=DriveHeaderMode.BRAND);
+        String source=mode==DriveHeaderMode.SAKINAH?"سكينة":preview?"مثال":"الوكيل";
+        if(!source.contentEquals(tickerSource.getText())){
+            tickerSource.setText(source);
+            tickerSource.setContentDescription(mode==DriveHeaderMode.SAKINAH?"تلاوة سكينة":preview?"عنوان تجريبي":JordanNewsFeed.SOURCE);
+        }
         visibility(brand,mode==DriveHeaderMode.BRAND);
     }
     private static void visibility(View view,boolean show){
