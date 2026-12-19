@@ -183,14 +183,15 @@ public final class CompanionSync extends Service {
                     // The UTF frame is capped at 65,535 modified-UTF bytes. The clip itself is ASCII.
                     String clip=frame.optString("voiceClip");
                     int worst=clip.length()+3*(frame.toString().length()-clip.length());
-                    if(worst>65000)frame.remove("phoneApps");
+                    if(worst>65000){frame.remove("phoneApps");
+                      if(clip.length()+3*(frame.toString().length()-clip.length())>65000)frame.remove("favorites");}
                   }
                   out.writeUTF(frame.toString());out.flush();String ack=in.readUTF();
                   requestedVoice=VoiceGuide.requested(ack);
-                  boolean destination="NAV_HOME".equals(ack)||"NAV_WORK".equals(ack);
+                  String slot=FavoritePlaces.slot(ack);
+                  boolean destination=slot!=null;
                   if(!"DONE".equals(ack)&&!"MAPS".equals(ack)&&!destination&&requestedVoice==null)throw new IOException("No acknowledgement");
                   if(destination){
-                    String slot="NAV_HOME".equals(ack)?"home":"work";
                     final int acceptedGeneration=ownGeneration;
                     new Handler(Looper.getMainLooper()).post(()->{
                       if(!alive||!now.equals(code)||acceptedGeneration!=ownGeneration||s!=socket)return;
@@ -246,6 +247,7 @@ public final class CompanionSync extends Service {
         boolean nav=MapsNavigation.allowed(this);
         d.put("navAccess",nav);d.put("destProtocol",true);
         d.put("hasHome",PhoneDestinations.has(this,"home"));d.put("hasWork",PhoneDestinations.has(this,"work"));
+        d.put("favorites",PhoneDestinations.summaries(this));
         if(SystemClock.elapsedRealtime()<resultUntil)d.put("destResult",destinationResult);
         String[] route=nav?MapsNavigation.read():null;
         d.put("navActive",route!=null);

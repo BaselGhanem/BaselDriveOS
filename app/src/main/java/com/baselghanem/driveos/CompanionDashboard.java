@@ -116,7 +116,7 @@ final class CompanionDashboard {
         preview.setOnClickListener(v->VehiclePreviewActivity.open(a));
         append(body,preview,11);
 
-        TextView shortcuts=text("البيت والشغل  ‹",16,WHITE,true);
+        TextView shortcuts=text("البيت والشغل والاماكن المفضلة  ‹",16,WHITE,true);
         shortcuts.setGravity(Gravity.CENTER);
         shortcuts.setBackground(new RippleDrawable(ColorStateList.valueOf(0x334de8d6),outline(0xff133337,0xff327a7b,14),null));
         LinearLayout.LayoutParams destParams=new LinearLayout.LayoutParams(-1,dp(48));destParams.topMargin=dp(11);

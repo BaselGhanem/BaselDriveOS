@@ -80,7 +80,7 @@ final class DriveDashboard {
     private final SpokenTurns spokenTurns;
     private final SupportedApps supportedApps=new SupportedApps();
     private final LinearLayout shortcuts;
-    private final TextView homeRoute,workRoute,shortcutNote;
+    private final TextView homeRoute,workRoute,favoriteRoute,shortcutNote;
     private boolean phoneOnline;
     private long requestAt;
     private String requestSlot="";
@@ -235,6 +235,15 @@ final class DriveDashboard {
         workRoute=button("▤  الشغل",()->requestShortcut("work",go),false);
         LinearLayout.LayoutParams leftPlace=new LinearLayout.LayoutParams(0,dp(42),1);leftPlace.leftMargin=dp(6);
         places.addView(homeRoute,leftPlace);places.addView(workRoute,new LinearLayout.LayoutParams(0,dp(42),1));
+        favoriteRoute=button("★  المفضلة",()->{
+            if(!phoneOnline||trips.active()||!latest.optBoolean("navAccess"))return;
+            java.util.List<FavoritePlaces> items=FavoritePlaces.read(latest.optJSONArray("favorites"),false);
+            if(items.isEmpty())return;
+            String[] labels=new String[items.size()];for(int i=0;i<labels.length;i++)labels[i]=items.get(i).display();
+            new AlertDialog.Builder(a).setTitle("الاماكن المفضلة").setItems(labels,(d,i)->requestShortcut(items.get(i).id,go))
+                .setNegativeButton("الغاء",null).show();
+        },false);
+        places.addView(favoriteRoute,new LinearLayout.LayoutParams(0,dp(42),1));
         shortcuts.addView(places,new LinearLayout.LayoutParams(-1,-2));
         shortcutNote=text("",12,MUTED,false);shortcutNote.setMaxLines(2);shortcuts.addView(shortcutNote);
         hero.addView(shortcuts,new LinearLayout.LayoutParams(-1,-2));
@@ -611,8 +620,8 @@ final class DriveDashboard {
     }
     private void requestShortcut(String slot,java.util.function.Consumer<String> go){
         if(!phoneOnline||trips.active()||!latest.optBoolean("destProtocol")||!latest.optBoolean("navAccess"))return;
-        if(!latest.optBoolean("home".equals(slot)?"hasHome":"hasWork")){
-            Toast.makeText(a,"احفظ عنوان "+("home".equals(slot)?"البيت":"الشغل")+" في Companion اول مرة",Toast.LENGTH_SHORT).show();return;
+        if(!FavoritePlaces.available(latest,slot)){
+            Toast.makeText(a,"هالوجهة مش محفوظة في Companion",Toast.LENGTH_SHORT).show();return;
         }
         long now=android.os.SystemClock.elapsedRealtime();
         if(now-requestAt<3100&&requestAt!=0)return;
@@ -623,11 +632,14 @@ final class DriveDashboard {
         shortcuts.setVisibility(phoneOnline&&!active?View.VISIBLE:View.GONE);
         if(!phoneOnline||active)return;
         boolean supported=latest.optBoolean("destProtocol"),access=latest.optBoolean("navAccess");
-        homeRoute.setEnabled(supported&&access);workRoute.setEnabled(supported&&access);
+        homeRoute.setVisibility(latest.optBoolean("hasHome")?View.VISIBLE:View.GONE);
+        workRoute.setVisibility(latest.optBoolean("hasWork")?View.VISIBLE:View.GONE);
+        favoriteRoute.setVisibility(FavoritePlaces.read(latest.optJSONArray("favorites"),false).isEmpty()?View.GONE:View.VISIBLE);
+        homeRoute.setEnabled(supported&&access);workRoute.setEnabled(supported&&access);favoriteRoute.setEnabled(supported&&access);
         homeRoute.setAlpha(supported&&access&&latest.optBoolean("hasHome")?1f:.55f);
         workRoute.setAlpha(supported&&access&&latest.optBoolean("hasWork")?1f:.55f);
         String note= !supported?"حدث Companion للربط":!access?"فعل ارشادات Google Maps من Companion":
-            !latest.optBoolean("hasHome")||!latest.optBoolean("hasWork")?"احفظ العناوين مرة واحدة على التلفون":"الوجهات محفوظة على التلفون";
+            homeRoute.getVisibility()==View.GONE&&workRoute.getVisibility()==View.GONE&&favoriteRoute.getVisibility()==View.GONE?"احفظ وجهة من Companion":"الوجهات محفوظة على التلفون";
         if(!requestSlot.isEmpty()){
             switch(latest.optString("destResult")){
                 case "confirm":note="اكبس على اشعار الملاحة بالتلفون";break;

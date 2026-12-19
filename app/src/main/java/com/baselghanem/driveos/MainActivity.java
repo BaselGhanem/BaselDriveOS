@@ -77,12 +77,13 @@ public class MainActivity extends Activity {
     private volatile long navPromptUntil;
     private long lastTap;
     private void requestPhoneNavigation(String slot){
-        if(!linked)return;
+        String command=FavoritePlaces.command(slot);
+        if(!linked||command==null)return;
         long now=android.os.SystemClock.elapsedRealtime();
         if(now-lastTap<3000&&lastTap!=0)return;
         lastTap=now;
         navPromptUntil=now+4800;
-        navPrompt.set("home".equals(slot)?"NAV_HOME":"NAV_WORK");
+        navPrompt.set(command);
     }
     private final BroadcastReceiver syncStatus=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){phoneStatus();}
@@ -407,7 +408,7 @@ public class MainActivity extends Activity {
               String cmd=navPrompt.getAndSet(null);
               boolean eligible=cmd!=null&&data.optBoolean("destProtocol")&&data.optBoolean("navAccess")&&
                   !data.optBoolean("navActive")&&android.os.SystemClock.elapsedRealtime()<=navPromptUntil&&
-                  data.optBoolean("NAV_HOME".equals(cmd)?"hasHome":"hasWork");
+                  FavoritePlaces.available(data,FavoritePlaces.slot(cmd));
               out.writeUTF(eligible?cmd:voiceReply);out.flush();
             }
           }catch(java.net.SocketTimeoutException e){if(!paired)break;}catch(Exception e){if(!paired&&android.os.SystemClock.elapsedRealtime()>=expire)break;}
