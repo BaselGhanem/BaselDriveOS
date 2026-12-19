@@ -24,9 +24,19 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Select an available Android 17 system image
+        id: sdk
+        run: |
+          sdkmanager --list --channel=3 > /tmp/sdk-pkgs.txt
+          grep -Ei 'system-images;android-(37|Cinnamon)' /tmp/sdk-pkgs.txt || true
+          image="$(awk -F' *\\| *' '/system-images;android-(37|Cinnamon).*;google_apis;x86_64/ {gsub(/^[ \\t]+|[ \\t]+$/, "", $1); split($1,a,";"); sub(/^android-/,"",a[2]); print a[2]}' /tmp/sdk-pkgs.txt | sort -V | tail -1)"
+          test -n "$image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
+          api-level: 36
+          system-image-api-level: ${{ steps.sdk.outputs.image }}
+          channel: canary
           target: google_apis
           arch: x86_64
           disable-animations: true
