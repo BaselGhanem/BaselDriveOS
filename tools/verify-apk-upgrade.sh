@@ -7,7 +7,8 @@ launch_companion() {
   sleep 6
   adb logcat -b crash -d -v brief
   adb shell pidof "$1"
-  adb shell dumpsys activity activities | grep -F mResumedActivity | grep -F "$1"
+  adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | grep -F "$1"
+  adb shell am force-stop "$1"
 }
 for spec in 'Automotive automotive 0.5.29-test 0.5.30-test' 'Companion companion 0.5.17-test 0.5.18-test'; do
   read -r role suffix first next <<< "$spec"
