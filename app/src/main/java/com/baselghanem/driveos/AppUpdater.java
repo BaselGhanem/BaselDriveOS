@@ -20,7 +20,7 @@ final class AppUpdater {
   if(checking||downloading)return;checking=true;
   new Thread(()->{
    try{
-    JSONObject all=new JSONObject(readSmall(BASE+"updates.json"+(manual?"?refresh="+System.currentTimeMillis():"")));
+    JSONObject all=new JSONObject(readSmall(BASE+"updates-stable.json"+(manual?"?refresh="+System.currentTimeMillis():"")));
     JSONObject entry=all.getJSONObject(BuildConfig.IS_CAR?"automotive":"companion");
     int installed=activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionCode;
     if(entry.getInt("versionCode")>installed)activity.runOnUiThread(()->{
@@ -37,7 +37,7 @@ final class AppUpdater {
  private String readSmall(String u)throws Exception{HttpURLConnection c=open(u);try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))>=0){if(out.size()+n>16384)throw new IOException("Manifest too large");out.write(b,0,n);}return out.toString("UTF-8");}finally{c.disconnect();}}
  private HttpURLConnection open(String u)throws Exception{
   if(!u.startsWith(BASE))throw new SecurityException("Invalid update URL");
-  HttpURLConnection c=(HttpURLConnection)new URL(u).openConnection();c.setInstanceFollowRedirects(false);if(u.startsWith(BASE+"updates.json")){c.setUseCaches(false);c.setRequestProperty("Cache-Control","no-cache");}c.setConnectTimeout(10000);c.setReadTimeout(20000);if(c.getResponseCode()!=200){c.disconnect();throw new IOException("HTTP error");}return c;
+  HttpURLConnection c=(HttpURLConnection)new URL(u).openConnection();c.setInstanceFollowRedirects(false);if(u.startsWith(BASE+"updates-stable.json")){c.setUseCaches(false);c.setRequestProperty("Cache-Control","no-cache");}c.setConnectTimeout(10000);c.setReadTimeout(20000);if(c.getResponseCode()!=200){c.disconnect();throw new IOException("HTTP error");}return c;
  }
  private void download(JSONObject entry){
   if(downloading)return;downloading=true;toast("جاري تنزيل التحديث...");
