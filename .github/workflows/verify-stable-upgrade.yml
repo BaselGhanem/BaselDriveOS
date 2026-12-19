@@ -27,7 +27,7 @@ jobs:
       - name: Select an available Android 17 system image
         id: sdk
         run: |
-          sdkmanager --list --channel=3 > /tmp/sdk-pkgs.txt
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list --channel=3 > /tmp/sdk-pkgs.txt
           grep -Ei 'system-images;android-(37|Cinnamon)' /tmp/sdk-pkgs.txt || true
           image="$(awk -F' *\\| *' '/system-images;android-(37|Cinnamon).*;google_apis;x86_64/ {gsub(/^[ \\t]+|[ \\t]+$/, "", $1); split($1,a,";"); sub(/^android-/,"",a[2]); print a[2]}' /tmp/sdk-pkgs.txt | sort -V | tail -1)"
           test -n "$image"
