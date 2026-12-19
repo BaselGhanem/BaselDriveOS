@@ -26,7 +26,7 @@ final class CarSettingsView {
     final TextView status,gateStatus,connectionBadge;
     final FrameLayout gate;
     final CarPairCodeView qr;
-    private final TextView scanTitle,timer;
+    private final TextView scanTitle,timer,guideTitle,gateTitle,gateHelp;
     private final TextView diagnosticsText,deviceNote;
     private final Button[] tabs=new Button[4];
     private final View[] panes=new View[4];
@@ -104,10 +104,11 @@ final class CarSettingsView {
         LinearLayout guide=col();guide.setGravity(Gravity.CENTER_VERTICAL);
         guide.setPadding(dp(margin),dp(compact?7:15),dp(margin),dp(compact?7:15));
         guide.setBackground(surface(0xff1b3541,0xff10242e,BORDER,19));
-        guide.addView(text("اربط هاتفك",compact?27:35,TEXT,true),new LinearLayout.LayoutParams(-1,-2));
+        guideTitle=text("اربط هاتفك",compact?27:35,TEXT,true);
+        guide.addView(guideTitle,new LinearLayout.LayoutParams(-1,-2));
         connectionBadge=text("",size,MINT,true);put(guide,connectionBadge,compact?3:6);
         put(guide,step("01","وصل الشاشة على Hotspot الهاتف",size),compact?6:13);
-        put(guide,step("02","افتح Companion وامسح الرمز",size),compact?4:8);
+        put(guide,step("02","افتح Companion على الهاتف",size),compact?4:8);
         status=text("اعمل الاقتران والسيارة واقفة.",compact?13:16,MUTED,false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setMaxLines(2);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -164,9 +165,9 @@ final class CarSettingsView {
         modal.setPadding(dp(20),dp(13),dp(20),dp(13));
         modalScroll.addView(modal,new ScrollView.LayoutParams(-1,-2));
         put(modal,text("اتصال الهاتف",16,MINT,true),0);
-        TextView gateTitle=text("اربط هاتفك للمتابعة",wide?31:25,TEXT,true);
+        gateTitle=text("اربط هاتفك للمتابعة",wide?31:25,TEXT,true);
         gateTitle.setFocusableInTouchMode(true);put(modal,gateTitle,3);
-        put(modal,text("لوحة القيادة بتفتح اول ما يرجع اتصال Companion.",17,MUTED,false),4);
+        gateHelp=text("لوحة القيادة بتفتح اول ما يرجع اتصال Companion.",17,MUTED,false);put(modal,gateHelp,4);
         gateStatus=text("بانتظار الهاتف",16,TEXT,true);gateStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);put(modal,gateStatus,5);
         Button setup=button("فتح شاشة الاقتران",true,compact);setup.setOnClickListener(v->openSetup.run());put(modal,setup,9);
         Button dismiss=button("خروج من Drive OS",false,compact);dismiss.setOnClickListener(v->exit.run());put(modal,dismiss,6);
@@ -205,12 +206,16 @@ final class CarSettingsView {
     }
     void connection(boolean connected,boolean saved){
         this.linked=connected;this.saved=saved;
+        guideTitle.setText(saved?"الهاتف محفوظ":"اربط هاتفك");
+        gateTitle.setText(saved?"بانتظار الهاتف المحفوظ":"اربط هاتفك للمتابعة");
+        gateHelp.setText(saved?"شغل Hotspot على نفس الهاتف وافتح Companion. ما في داعي لرمز QR.":"بعد اول مسح للرمز، الهاتف بينحفظ والاتصال بيرجع تلقائيا.");
         connectionBadge.setText(linked?"●  الهاتف متصل":saved?"◌  بانتظار رجوع الاتصال":"◌  غير مقترن");
         connectionBadge.setTextColor(linked?MINT:0xffffd5a1);
         qr.linked(linked);
         deviceNote.setText(saved?"الهاتف مربوط":"ما في اقتران محفوظ");
         stop.setEnabled(saved);stop.setAlpha(saved?1f:.45f);
         reconnect.setVisibility(!linked&&saved&&!qr.hasCode()?View.VISIBLE:View.GONE);
+        qrButton.setText(saved?"ربط هاتف جديد":"عرض رمز QR");
         updateStage();
     }
     void code(BitMatrix value,long deadline){

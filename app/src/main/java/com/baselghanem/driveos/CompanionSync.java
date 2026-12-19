@@ -33,6 +33,7 @@ public final class CompanionSync extends Service {
     static volatile String status="بانتظار الاقتران";
     static volatile boolean linked;
     private static final Object PAIR_LOCK=new Object();
+    private static final String PAUSED="drive_sync_paused";
     private static int generation;
     private volatile int ownGeneration;
     private final LocationListener locationListener=new LocationListener(){
@@ -46,25 +47,34 @@ public final class CompanionSync extends Service {
 
     @Override public IBinder onBind(Intent i){return null;}
     static void start(Context c,String pairingCode){
-        Intent i=new Intent(c,CompanionSync.class).putExtra("code",pairingCode);
+        if(pairingCode!=null)setting(c).edit().remove(PAUSED).apply();
+        Intent i=new Intent(c,CompanionSync.class);
+        if(pairingCode!=null)i.putExtra("code",pairingCode);
         if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i);else c.startService(i);
     }
-    static void unpair(Context c){
-        synchronized(PAIR_LOCK){generation++;forget(c);}
+    private static SharedPreferences setting(Context c){return c.getSharedPreferences("drive_options",0);}
+    static boolean paused(Context c){return setting(c).getBoolean(PAUSED,false);}
+    static void resume(Context c){if(remembered(c)==null)return;setting(c).edit().remove(PAUSED).apply();start(c,null);}
+    static void pause(Context c){
+        synchronized(PAIR_LOCK){generation++;setting(c).edit().putBoolean(PAUSED,true).apply();}
         PhoneDestinations.cancel(c);
         c.stopService(new Intent(c,CompanionSync.class));
     }
-    static String remembered(Context c){return c.getSharedPreferences("drive_options",0).getString("paired_car",null);}
-    static void forget(Context c){c.getSharedPreferences("drive_options",0).edit().remove("paired_car").apply();}
+    static void unpair(Context c){
+        synchronized(PAIR_LOCK){generation++;setting(c).edit().remove(PAUSED).remove("paired_car").commit();}
+        PhoneDestinations.cancel(c);
+        c.stopService(new Intent(c,CompanionSync.class));
+    }
+    static String remembered(Context c){return setting(c).getString("paired_car",null);}
     @Override public int onStartCommand(Intent i,int flags,int id){
-        if(i!=null&&"stop".equals(i.getAction())){
-            synchronized(PAIR_LOCK){generation++;forget(this);}
+        if(i!=null&&RetainedPairing.pauseAction(i.getAction())){
+            synchronized(PAIR_LOCK){generation++;setting(this).edit().putBoolean(PAUSED,true).apply();}
             stopSelf();
             return START_NOT_STICKY;
         }
-        String candidate=i==null?null:i.getStringExtra("code");
-        if(candidate==null) candidate=remembered(this);
-        if(BuildConfig.IS_CAR || candidate==null || !candidate.matches("[0-9.]{7,15}:[0-9a-f]{64}:[0-9a-f]{32}")){
+        String scanned=i==null?null:i.getStringExtra("code");
+        String candidate=RetainedPairing.candidate(scanned,code,remembered(this),paused(this));
+        if(BuildConfig.IS_CAR||candidate==null){
             stopSelf();return START_NOT_STICKY;
         }
         boolean location=hasLocation();
@@ -89,9 +99,9 @@ public final class CompanionSync extends Service {
         if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel(CHANNEL,"مزامنة Basel Drive",NotificationManager.IMPORTANCE_LOW));
         Intent open=new Intent(this,MainActivity.class);
         PendingIntent tap=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,CompanionSync.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,CompanionSync.class).setAction(RetainedPairing.PAUSE),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
-        b.setSmallIcon(android.R.drawable.ic_menu_compass).setContentTitle("BASEL DRIVE OS").setContentText("مزامنة السيارة تعمل").setContentIntent(tap).setOngoing(true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"قطع الاتصال",stop);
+        b.setSmallIcon(android.R.drawable.ic_menu_compass).setContentTitle("BASEL DRIVE OS").setContentText("مزامنة السيارة تعمل").setContentIntent(tap).setOngoing(true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"ايقاف مؤقت",stop);
         if (Build.VERSION.SDK_INT>=34)
             startForeground(2304,b.build(),location?ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION:ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         else if(Build.VERSION.SDK_INT>=29&&location)
@@ -120,7 +130,7 @@ public final class CompanionSync extends Service {
         stopSelf();
     }
     @Override public void onDestroy(){
-        alive=false;code=null;closeSocket();if(worker!=null)worker.interrupt();stopLocation();PhoneDestinations.cancel(this);report("بانتظار الاتصال",false);
+        alive=false;code=null;closeSocket();if(worker!=null)worker.interrupt();stopLocation();PhoneDestinations.cancel(this);report(paused(this)?"المزامنة متوقفة مؤقتا • الاقتران محفوظ":"بانتظار الاتصال",false);
         super.onDestroy();
     }
     private void loop(){
@@ -156,6 +166,14 @@ public final class CompanionSync extends Service {
                 DataInputStream in=new DataInputStream(s.getInputStream());
                 out.write(("PING:"+p[2]).getBytes("UTF-8"));out.flush();
                 if(!"OK".equals(in.readUTF()))throw new IOException("Not authenticated");
+                if(!activeAddress.equals(saved)){
+                    synchronized(PAIR_LOCK){
+                        if(!alive||ownGeneration!=generation||!now.equals(code))continue;
+                        if(!setting(this).edit().putString("paired_car",activeAddress).commit())
+                            throw new IOException("Could not save pairing");
+                        saved=activeAddress;
+                    }
+                }
                 VoiceGuide voices=new VoiceGuide(this);
                 VoiceSlot requestedVoice=null;
                 while(alive&&now.equals(code)){
@@ -171,12 +189,6 @@ public final class CompanionSync extends Service {
                   requestedVoice=VoiceGuide.requested(ack);
                   boolean destination="NAV_HOME".equals(ack)||"NAV_WORK".equals(ack);
                   if(!"DONE".equals(ack)&&!"MAPS".equals(ack)&&!destination&&requestedVoice==null)throw new IOException("No acknowledgement");
-                  if(!activeAddress.equals(saved)){
-                    synchronized(PAIR_LOCK){
-                      if(!alive||ownGeneration!=generation||!now.equals(code))break;
-                      getSharedPreferences("drive_options",0).edit().putString("paired_car",activeAddress).apply();saved=activeAddress;
-                    }
-                  }
                   if(destination){
                     String slot="NAV_HOME".equals(ack)?"home":"work";
                     final int acceptedGeneration=ownGeneration;

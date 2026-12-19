@@ -59,3 +59,10 @@ speed, lost connection, active guidance, or PiP defer the dialog without marking
 it read. Backgrounding before acknowledging should also defer it. Tap "تمام",
 restart, and verify the same version does not show again. Install another update
 and verify that version's notes show. No network clock is needed.
+
+### Remembered phone and reconnect
+- Pair once while the vehicle is parked. On the same hotspot, reopen both apps; the saved phone should reconnect without a QR.
+- Tap the Companion notification's pause action and then resume from the app. The existing pairing must remain.
+- Turn the hotspot off and back on, then try a changed local IP. Discovery must keep the existing authenticated pairing and cannot enroll a different screen.
+- Use the explicit forget action to erase the phone's saved pairing; scan a new code only to enroll again or change the screen.
+- `RetainedPairingTest`, `PairDiscoveryTest` and `CarLinkGateTest` cover lifecycle and protocol policy on the JVM. The physical restart / hotspot test is still required for the release.

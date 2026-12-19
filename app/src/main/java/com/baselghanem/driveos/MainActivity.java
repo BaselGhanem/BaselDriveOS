@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
         (wide?left:card).addView(label("01  /  الاتصال بالشبكة",19,0xff73ddd4));
         (wide?left:card).addView(label(BuildConfig.IS_CAR?"شبك الشاشة على نقطة اتصال هاتفك (Hotspot). خلي السيارة متوقفة.":"شغل نقطة الاتصال (Hotspot) على هاتفك، ووصل شاشة السيارة عليها.",17,0xffd8e5ed));
         card.addView(label("02  /  الاقتران الامن",19,0xff73ddd4));
-        card.addView(label(BuildConfig.IS_CAR?"اضغط عرض رمز QR، ثم افتح Companion على هاتفك وامسح الرمز بكاميرا الهاتف.":"على شاشة السيارة اضغط عرض رمز QR، ثم اضغط مسح الرمز هنا ووجه الكاميرا نحو الشاشة.",17,0xffd8e5ed));
+        card.addView(label(BuildConfig.IS_CAR?"اضغط عرض رمز QR، ثم افتح Companion على هاتفك وامسح الرمز بكاميرا الهاتف.":"تمسح QR مرة وحدة. بعدين، شغل الـHotspot وافتح التطبيق وبيحاول يتصل بالشاشة المحفوظة.",17,0xffd8e5ed));
         host=action("عرض رمز QR",true);card.addView(host);
 
         connect=action("مسح رمز السيارة",true);card.addView(connect);
@@ -155,9 +155,19 @@ public class MainActivity extends Activity {
             host.setEnabled(false);getWindow().getDecorView().postDelayed(this::startServer,700);
           }else{clearCarPairing();startServer();}
         });
-        connect.setOnClickListener(v->{if(checkSelfPermission(android.Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.CAMERA},22);else startScanner();});
-        stop.setOnClickListener(v->{disconnect();showHome();});
-        companion=new CompanionDashboard(this,()->{setContentView(setupView);},()->requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},21),()->diagnostics.performClick(),()->updater.resumeInstall(),()->disconnect(),this::mapsAccess,()->PhoneDestinations.settings(this));
+        connect.setOnClickListener(v->{
+            if(CompanionSync.remembered(this)!=null){
+                new android.app.AlertDialog.Builder(this).setTitle("تغيير السيارة المرتبطة؟")
+                    .setMessage("ما بتحتاج تمسح الرمز مرة ثانية لنفس الشاشة. المسح فقط لاقتران جديد.")
+                    .setNegativeButton("الغاء",null).setPositiveButton("مسح رمز جديد",(d,w)->scanWithPermission()).show();
+            }else scanWithPermission();
+        });
+        Button forget=action("نسيان اقتران السيارة",false);left.addView(forget);
+        forget.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("نسيان السيارة؟")
+            .setMessage("بينحذف الاقتران من الهاتف وبتحتاج تمسح QR مرة واحدة اذا رجعت بدك تربطها.")
+            .setNegativeButton("الغاء",null).setPositiveButton("نسيان",(d,w)->{CompanionSync.unpair(this);showHome();phoneStatus();}).show());
+        stop.setText("ايقاف المزامنة مؤقتا");stop.setOnClickListener(v->{togglePhoneSync();showHome();});
+        companion=new CompanionDashboard(this,()->{setContentView(setupView);},()->requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},21),()->diagnostics.performClick(),()->updater.resumeInstall(),this::togglePhoneSync,this::mapsAccess,()->PhoneDestinations.settings(this));
         setContentView(companion.view());
         phoneStatus();
     }
@@ -303,8 +313,18 @@ public class MainActivity extends Activity {
         if(linked && setupView.getParent()!=null && !scanning && prepared){prepared=false;showHome();}
     }
     private void resumePhone(){
-        String code=CompanionSync.remembered(this);
-        if(code!=null)beginPhone(code);
+        if(CompanionSync.remembered(this)!=null&&!CompanionSync.paused(this))beginPhone(null);
+    }
+    private void scanWithPermission(){
+        if(checkSelfPermission(android.Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.CAMERA},22);
+        else startScanner();
+    }
+    private void togglePhoneSync(){
+        if(CompanionSync.remembered(this)==null){setContentView(setupView);return;}
+        if(CompanionSync.paused(this)){try{CompanionSync.resume(this);show("جار الاتصال بالسيارة المحفوظة");}
+            catch(RuntimeException e){show("تعذر بدء المزامنة. حاول مرة ثانية.");}}
+        else{CompanionSync.pause(this);show("المزامنة متوقفة مؤقتا • الاقتران محفوظ");}
     }
     private void beginPhone(String code){
         try{CompanionSync.start(this,code);}catch(RuntimeException e){show("تعذر بدء المزامنة، افتح التطبيق وحاول مرة ثانية");}
@@ -365,17 +385,17 @@ public class MainActivity extends Activity {
             DataInputStream in=new DataInputStream(s.getInputStream());DataOutputStream out=new DataOutputStream(s.getOutputStream());
             byte[] expected=("PING:"+token).getBytes("UTF-8"), actual=new byte[expected.length];in.readFully(actual);
             if(!MessageDigest.isEqual(expected,actual))throw new SecurityException("Invalid pairing");
+            if(!paired){
+              synchronized(pairingLock){
+                if(epoch!=pairEpoch||closed)break;
+                if(!carPrefs().edit().putString("token",token).commit())throw new IOException("Could not save pairing");
+                paired=true;
+              }
+            }
             out.writeUTF("OK");out.flush();
             VoiceGuide voices=new VoiceGuide(this);
             while(!closed&&epoch==pairEpoch&&!s.isClosed()){
               JSONObject data=new JSONObject(in.readUTF());if(!"PONG".equals(data.optString("type")))throw new IOException("Invalid response");
-              if(!paired){
-                synchronized(pairingLock){
-                  if(epoch!=pairEpoch||closed)break;
-                  if(!carPrefs().edit().putString("token",token).commit())throw new IOException("Could not save pairing");
-                  paired=true;
-                }
-              }
               String voiceReply;
               synchronized(pairingLock){
                 if(closed||epoch!=pairEpoch)break;
@@ -478,7 +498,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         releaseNotesActive=true;refreshReleaseNotes();
-        if(BuildConfig.IS_CAR){applyCarImmersive();refreshCarGate();}
+        if(BuildConfig.IS_CAR){applyCarImmersive();refreshCarGate();if(!serverRunning&&carPrefs().contains("token"))startServer();}
         if(!BuildConfig.IS_CAR){
             PhoneDestinations.visible(this);
             IntentFilter filter=new IntentFilter(CompanionSync.STATUS);

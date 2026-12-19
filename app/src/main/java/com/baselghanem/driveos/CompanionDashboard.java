@@ -169,7 +169,7 @@ final class CompanionDashboard {
         append(body,actions,10);
         weighted(actions,action("◇","التشخيص",diagnostics),0);
         weighted(actions,action("⇧","التحديثات",update),8);
-        weighted(actions,action("×","قطع الاتصال",disconnect),8);
+        weighted(actions,action("↻","اتصال / ايقاف مؤقت",disconnect),8);
 
         TextView foot=text("اتصال محلي مشفر  /  "+BuildConfig.VERSION_NAME,11,MUTED,false);
         foot.setGravity(Gravity.CENTER);
