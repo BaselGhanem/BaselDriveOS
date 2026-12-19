@@ -16,10 +16,10 @@ for spec in 'Automotive automotive 0.5.29-test 0.5.30-test' 'Companion companion
   adb install "downloads/$first/BaselDriveOS-$role.apk"
   check_version "$id" "$first"
   if [[ "$suffix" == companion ]]; then launch_companion "$id"; fi
-  old="$(adb shell dumpsys package "$id" | tr -d '\r' | grep -m1 -F firstInstallTime=)"
+  old="$(adb shell dumpsys package "$id" | tr -d '\r' | grep -F firstInstallTime=)"
   adb install -r "downloads/$next/BaselDriveOS-$role.apk"
   check_version "$id" "$next"
   if [[ "$suffix" == companion ]]; then launch_companion "$id"; fi
-  new="$(adb shell dumpsys package "$id" | tr -d '\r' | grep -m1 -F firstInstallTime=)"
+  new="$(adb shell dumpsys package "$id" | tr -d '\r' | grep -F firstInstallTime=)"
   test "$old" = "$new"
 done
